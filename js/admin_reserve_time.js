@@ -1,3 +1,5 @@
+import {displayed,guard,submit} from './stock_store.js';
+import {changeHold,check,quantity} from './stock_engine.js';
 /**
  * 留货时间 + 超过30天提醒 + 修改留货（数量/时间/客户）
  * 新留货写入 at(ISO)；旧记录无时间显示「无时间」，不计入超期
@@ -5,8 +7,7 @@
  */
 import { db } from "./firebase.js";
 import {
-  collection, doc, getDocs, getDoc, updateDoc, addDoc, deleteDoc,
-  serverTimestamp, query, where
+  collection, getDocs, query, where
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 function $(id){ return document.getElementById(id); }
@@ -48,11 +49,6 @@ function fromDatetimeLocalValue(val){
   return d.toISOString();
 }
 
-function hasActiveReserve(list){
-  if(!Array.isArray(list)) return false;
-  return list.some(r => r && Number(r.qty || 0) > 0);
-}
-
 function esc(s){
   var t = String(s == null ? "" : s);
   var out = "";
@@ -66,61 +62,6 @@ function esc(s){
   }
   return out;
 }
-
-async function writeLog(type, data, qty, customer, extra){
-  try {
-    var payload = {
-      timestamp: serverTimestamp(),
-      type: type,
-      code: data.code || "",
-      spec: data.spec || "",
-      color: data.color || "",
-      warehouse: data.warehouse || "",
-      qty: qty,
-      customer: customer || ""
-    };
-    if(extra && typeof extra === "object"){
-      Object.keys(extra).forEach(function(k){ payload[k] = extra[k]; });
-    }
-    await addDoc(collection(db, "logs"), payload);
-  } catch(e){ console.warn("log failed", e); }
-}
-
-function ensureReserveTableHead(){
-  const tbody = $("reserveList");
-  if(!tbody) return;
-  const table = tbody.closest("table");
-  if(!table) return;
-  const thead = table.querySelector("thead tr");
-  if(!thead) return;
-  if(thead.dataset.timeCol === "1") return;
-  thead.innerHTML =
-    '<th style="padding:10px 12px;text-align:left;">编号</th>' +
-    '<th style="padding:10px 12px;text-align:left;">规格</th>' +
-    '<th style="padding:10px 12px;text-align:left;">色号</th>' +
-    '<th style="padding:10px 12px;text-align:left;">留货数量</th>' +
-    '<th style="padding:10px 12px;text-align:left;">客户名</th>' +
-    '<th style="padding:10px 12px;text-align:left;">留货时间</th>' +
-    '<th style="padding:10px 12px;text-align:left;">已留天数</th>' +
-    '<th style="padding:10px 12px;text-align:left;">操作</th>';
-  thead.dataset.timeCol = "1";
-}
-
-function ensureOverdueBox(){
-  const list = $("reserveList");
-  if(!list) return null;
-  const wrap = list.closest("div");
-  if(!wrap) return null;
-  let box = document.getElementById("reserveOverdueBox");
-  if(!box){
-    box = document.createElement("div");
-    box.id = "reserveOverdueBox";
-    box.style.cssText = "display:none;margin:0 0 12px;padding:12px 14px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:13px;line-height:1.5;";
-    wrap.parentNode.insertBefore(box, wrap);
-  }
-  return box;
-}
-
 function closeEditModal(){
   var m = document.getElementById("reserveEditModal");
   if(m) m.remove();
@@ -162,85 +103,9 @@ function openEditModal(opts){
   }, 50);
 }
 
-window.loadReserve = async function(){
-  const tbody = $("reserveList");
-  if(!tbody) return;
-  ensureReserveTableHead();
-  tbody.innerHTML = '<tr><td colspan="8" style="padding:12px;color:#888;">加载中…</td></tr>';
-  try {
-    const snap = await getDocs(query(collection(db, "inventory"), where("reservedList", "!=", [])));
-    tbody.innerHTML = "";
-    let has = false;
-    const overdue = [];
-    snap.forEach(d => {
-      const i = d.data();
-      (i.reservedList || []).forEach((r, index) => {
-        if(!r || !(Number(r.qty || 0) > 0)) return;
-        has = true;
-        const days = reserveDays(r.at);
-        const isOver = days != null && days >= 30;
-        if(isOver){
-          overdue.push({
-            code: i.code || "",
-            customer: r.customer || "未填",
-            qty: r.qty,
-            days
-          });
-        }
-        const rowStyle = isOver
-          ? "border-bottom:1px solid #fecaca;background:#fef2f2;"
-          : "border-bottom:1px solid #eef2f6;";
-        const daysHtml = days == null
-          ? '<span style="color:#888;">—</span>'
-          : (isOver
-            ? '<span style="color:#b91c1c;font-weight:700;">' + days + ' 天 ⚠</span>'
-            : '<span>' + days + ' 天</span>');
-        tbody.innerHTML +=
-          '<tr style="' + rowStyle + '">' +
-          '<td style="padding:10px 12px;">' + esc(i.code || "") + '</td>' +
-          '<td style="padding:10px 12px;">' + esc(i.spec || "-") + '</td>' +
-          '<td style="padding:10px 12px;">' + esc(i.color || "-") + '</td>' +
-          '<td style="padding:10px 12px;font-weight:600;">' + r.qty + '</td>' +
-          '<td style="padding:10px 12px;">' + esc(r.customer || "") + '</td>' +
-          '<td style="padding:10px 12px;font-size:12px;color:#475569;">' + fmtReserveAt(r.at) + '</td>' +
-          '<td style="padding:10px 12px;">' + daysHtml + '</td>' +
-          '<td style="padding:10px 12px;white-space:nowrap;">' +
-            '<button type="button" onclick="editReserve(\'' + d.id + '\',' + index + ')" style="padding:5px 10px;margin-right:6px;background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:8px;cursor:pointer;font-size:12px;">修改</button>' +
-            '<button type="button" onclick="deleteReserve(\'' + d.id + '\',' + index + ')" style="padding:5px 10px;background:#fdecea;color:#e74c3c;border:none;border-radius:8px;cursor:pointer;font-size:12px;">取消</button>' +
-          '</td>' +
-          '</tr>';
-      });
-    });
-    if(!has){
-      tbody.innerHTML = '<tr><td colspan="8" style="padding:16px;text-align:center;color:#888;">暂无留货记录</td></tr>';
-    }
-    const box = ensureOverdueBox();
-    if(box){
-      if(overdue.length){
-        box.style.display = "block";
-        box.innerHTML =
-          '<div style="font-weight:700;margin-bottom:6px;">⚠ 有 ' + overdue.length + ' 笔留货已超过 30 天，请尽快处理</div>' +
-          overdue.slice(0, 12).map(o =>
-            '· ' + o.code + ' / ' + o.customer + ' ×' + o.qty + '（已留 ' + o.days + ' 天）'
-          ).join('<br>') +
-          (overdue.length > 12 ? '<br>…还有 ' + (overdue.length - 12) + ' 笔' : '');
-      } else {
-        box.style.display = "none";
-        box.innerHTML = "";
-      }
-    }
-  } catch(e){
-    console.error(e);
-    tbody.innerHTML = '<tr><td colspan="8" style="padding:16px;color:#b91c1c;">加载失败：' + ((e && e.message) || e) + '</td></tr>';
-  }
-};
-
 window.editReserve = async function(id, index){
   try {
-    const ref = doc(db, "inventory", id);
-    const snap = await getDoc(ref);
-    if(!snap.exists()) return alert("记录不存在");
-    const data = snap.data();
+    const data=displayed("held",id);
     const list = Array.isArray(data.reservedList) ? data.reservedList.slice() : [];
     const item = list[index];
     if(!item || !(Number(item.qty || 0) > 0)) return alert("留货记录不存在");
@@ -255,7 +120,7 @@ window.editReserve = async function(id, index){
       customer: item.customer || "",
       qty: oldQty,
       freeStock: freeStock,
-      atLocal: toDatetimeLocalValue(item.at),
+      atLocal: item.at ? toDatetimeLocalValue(item.at) : "",
       onSave: async function(){
         try {
           const newCustomer = (($("re_edit_customer") && $("re_edit_customer").value) || "").trim();
@@ -268,31 +133,15 @@ window.editReserve = async function(id, index){
             return alert("可售库存不足，最多可再留 " + freeStock + "（当前可售 " + freeStock + "）");
           }
 
-          const newAt = fromDatetimeLocalValue(atVal);
+          const newAt = !atVal || (item.at && atVal===toDatetimeLocalValue(item.at)) ? (item.at ?? null) : fromDatetimeLocalValue(atVal);
           const newStock = Number((freeStock - delta).toFixed(4));
 
-          list[index] = {
-            customer: newCustomer,
-            qty: newQty,
-            at: newAt,
-            time: item.time || null
-          };
-
-          await updateDoc(ref, {
-            stock: newStock < 0 ? 0 : newStock,
-            reservedList: list,
-            lastUpdate: serverTimestamp()
-          });
-
-          var logNote = "改数量 " + oldQty + "→" + newQty;
-          if(newCustomer !== (item.customer || "")) logNote += "；客户 " + (item.customer || "空") + "→" + (newCustomer || "空");
-          if(fmtReserveAt(item.at) !== fmtReserveAt(newAt)) logNote += "；时间 " + fmtReserveAt(item.at) + "→" + fmtReserveAt(newAt);
-
-          await writeLog("修改留货", data, newQty, newCustomer, {
-            note: logNote,
-            oldQty: oldQty,
-            source: "修改留货"
-          });
+          check(newCustomer,'请填写留货客户');
+          const entry={customer:newCustomer,qty:quantity(newQty),at:newAt};
+          const saved=await guard(()=>submit([{id,expected:data,type:'修改留货',qty:newQty,delta:0,
+            customer:newCustomer,apply:(d,t)=>changeHold(d,index,entry,t)}],
+            {title:'修改留货 · '+(item.customer||'未填')+' '+oldQty+' → '+newCustomer+' '+newQty}));
+          if(!saved) return;
 
           closeEditModal();
           alert("已保存修改\n数量：" + oldQty + " → " + newQty +
@@ -310,38 +159,6 @@ window.editReserve = async function(id, index){
     alert("打开修改失败：" + ((e && e.message) || e));
   }
 };
-
-window.reserveStock = async function(id){
-  try {
-    const ref = doc(db, "inventory", id);
-    const snap = await getDoc(ref);
-    if(!snap.exists()) return alert("记录不存在");
-    const data = snap.data();
-    const qty = Number(($("re_q_" + id) && $("re_q_" + id).value) || 0);
-    const customer = (($("re_c_" + id) && $("re_c_" + id).value) || "").trim();
-    if(!qty || qty <= 0) return alert("请输入正确数量");
-    if(qty > data.stock) return alert("库存不足");
-    const list = Array.isArray(data.reservedList) ? [...data.reservedList] : [];
-    list.push({
-      customer: customer,
-      qty: qty,
-      at: new Date().toISOString()
-    });
-    await updateDoc(ref, {
-      stock: Number((data.stock - qty).toFixed(4)),
-      reservedList: list,
-      lastUpdate: serverTimestamp()
-    });
-    await writeLog("留货", data, qty, customer);
-    alert(customer ? ("留货成功：" + customer + " " + qty) : ("留货成功：" + qty));
-    if(window.loadReserve) window.loadReserve();
-    if($("re_search") && $("re_search").value.trim() && window.searchReserve) window.searchReserve();
-  } catch(e){
-    console.error(e);
-    alert("留货失败：" + (e.message || e));
-  }
-};
-
 window.exportReserve = async function(){
   try {
     if(typeof XLSX === "undefined") return alert("XLSX 未加载");
@@ -378,59 +195,3 @@ window.exportReserve = async function(){
     alert("导出失败：" + (err.message || err));
   }
 };
-
-window.deleteReserve = async function(id, index){
-  try {
-    const ref = doc(db, "inventory", id);
-    const snap = await getDoc(ref);
-    if(!snap.exists()) return alert("记录不存在");
-    const data = snap.data();
-    const list = Array.isArray(data.reservedList) ? [...data.reservedList] : [];
-    const removed = list[index];
-    if(!removed) return alert("留货记录不存在");
-    list.splice(index, 1);
-    const backQty = Number(removed.qty || 0);
-    const newStock = Number((Number(data.stock || 0) + backQty).toFixed(4));
-    if(newStock <= 0 && !hasActiveReserve(list)) await deleteDoc(ref);
-    else await updateDoc(ref, { reservedList: list, stock: newStock, lastUpdate: serverTimestamp() });
-    await writeLog("取消留货", data, backQty, removed.customer || "");
-    alert(removed.customer ? ("已取消留货：" + removed.customer + " " + backQty) : ("已取消留货：" + backQty));
-    if(window.loadReserve) window.loadReserve();
-  } catch(e){
-    console.error(e);
-    alert("取消失败：" + (e.message || e));
-  }
-};
-
-function hookShowTab(){
-  if(typeof window.showTab !== "function") return false;
-  if(window.showTab.__reserveTimeHooked) return true;
-  const orig = window.showTab;
-  window.showTab = function(name){
-    orig.apply(this, arguments);
-    if(name === "reserve"){
-      setTimeout(function(){
-        ensureReserveTableHead();
-        if(window.loadReserve) window.loadReserve();
-      }, 80);
-    }
-  };
-  window.showTab.__reserveTimeHooked = true;
-  return true;
-}
-
-function boot(){
-  hookShowTab();
-  let n = 0;
-  const t = setInterval(function(){
-    n++;
-    if(hookShowTab() || n > 40) clearInterval(t);
-  }, 200);
-  setTimeout(function(){
-    if($("reserveList") && window.loadReserve) window.loadReserve();
-  }, 1500);
-  console.log("admin_reserve_time.js ready v20260821a: edit qty/time/customer");
-}
-
-if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-else boot();

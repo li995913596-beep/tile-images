@@ -1,3 +1,4 @@
+import {saveManifest,transitRows} from './stock_transit_store.js';
 /**
  * 后台在途管理 — 按提单分组表格
  * 1A 柜号只在同柜首行  2B 默认只展开第一个提单  3A+B 数量加粗+浅绿底
@@ -203,32 +204,15 @@ window.confirmTransitImport = async function(){
     var lines = transitImportRows.filter(function(it){ return String(it.code || "").trim(); });
     if(!lines.length) return alert("没有可导入的行");
     if(!confirm("确认导入在途？\n共 " + lines.length + " 行\n写入后才会出现在在途列表。")) return;
-    var ok = 0, skip = 0, errors = [];
-    for(var i = 0; i < lines.length; i++){
-      var item = lines[i];
-      item.spec = normalizeSpec(item.spec);
-      try {
-        await addDoc(collection(db, "in_transit"), Object.assign({}, item, {
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        }));
-        ok++;
-      } catch(e){
-        console.error(e);
-        skip++;
-        if(errors.length < 3) errors.push((e && e.message) || String(e));
-      }
-    }
-    var msg = "导入完成：成功 " + ok + " 条";
-    if(skip) msg += "，失败 " + skip + " 条";
-    if(errors.length) msg += "\n错误示例：" + errors.join("；");
-    alert(msg);
-    if(ok){
+    lines.forEach(item=>{item.spec=normalizeSpec(item.spec);});
+    await saveManifest(lines);
+    alert("成功导入 "+lines.length+" 行");
+    {
       transitImportRows = [];
       renderTransitImportPreview();
       var fileEl = $("transitExcel");
       if(fileEl) fileEl.value = "";
-      if(window.reloadTransitAdmin) window.reloadTransitAdmin();
+      window.reloadTransitAdmin?.(); window.loadInboundContainers?.();
     }
   } catch(e){
     console.error(e);
@@ -261,7 +245,7 @@ window.addTransitManual = async function(){
     ["tm_code", "tm_color", "tm_spec", "tm_remark", "tm_qty"].forEach(function(id){
       if($(id)) $(id).value = "";
     });
-    if(window.reloadTransitAdmin) window.reloadTransitAdmin();
+    window.reloadTransitAdmin?.(); window.loadInboundContainers?.();
   } catch(e){
     console.error(e);
     alert("新增失败：" + ((e && e.message) || e));
@@ -297,7 +281,7 @@ window.saveTransitReservations = async function(id){
       updatedAt: serverTimestamp()
     });
     alert(list.length ? ("预定已保存（" + list.length + " 人）") : "已清空预定");
-    if(window.reloadTransitAdmin) window.reloadTransitAdmin();
+    window.reloadTransitAdmin?.(); window.loadInboundContainers?.();
   } catch(e){
     console.error(e);
     alert("保存失败：" + ((e && e.message) || e));
@@ -328,14 +312,14 @@ window.deleteTransitItem = async function(id){
     if(!confirm("确定删除？建议改为「已入库」或「取消」保留历史。")) return;
     await deleteDoc(doc(db, "in_transit", id));
     alert("已删除");
-    if(window.reloadTransitAdmin) window.reloadTransitAdmin();
+    window.reloadTransitAdmin?.(); window.loadInboundContainers?.();
   } catch(e){
     alert("删除失败：" + ((e && e.message) || e));
   }
 };
 
 async function loadList(){
-  var snap = await getDocs(query(collection(db, "in_transit"), limit(2000)));
+  const snap=await transitRows(($("transitFilter")?.value || "active")!=="active");
   var list = [];
   snap.forEach(function(d){ list.push(Object.assign({ id: d.id }, d.data())); });
   list.sort(function(a, b){
@@ -473,7 +457,7 @@ function ensureTransitUI(){
 function hookShowTab(){
   function tryHook(){
     if(typeof window.showTab !== "function") return false;
-    if(window.showTab.__transitHooked) return true;
+    if(window.__transitHooked) return true;
     var orig = window.showTab;
     window.showTab = function(name){
       orig.apply(this, arguments);
@@ -482,7 +466,7 @@ function hookShowTab(){
         window.reloadTransitAdmin();
       }
     };
-    window.showTab.__transitHooked = true;
+    window.__transitHooked = true;
     return true;
   }
   if(tryHook()) return;

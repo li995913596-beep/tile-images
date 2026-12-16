@@ -5,6 +5,7 @@
 <title>库存管理后台</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="css/style.css?v=20260908c">
+<link rel="stylesheet" href="css/stock.css?v=20261216a">
 </head>
 <body>
 <header>
@@ -23,6 +24,8 @@
     <button type="button" onclick="showTab('in')">入库</button>
     <button type="button" onclick="showTab('out')">出库</button>
     <button type="button" onclick="showTab('reserve')">留货</button>
+    <button type="button" onclick="showTab('transfer')">仓库调拨</button>
+    <button type="button" onclick="showTab('safety')">备份与异常</button>
     <button type="button" onclick="showTab('log')">日志</button>
     <button type="button" onclick="showTab('audit')">对账</button>
     <button type="button" onclick="showTab('stats')">统计</button>
@@ -33,6 +36,28 @@
     <button type="button" onclick="showTab('grout')">美缝剂</button>
     <button type="button" id="btnLogout">退出</button>
   </div>
+  <div id="dailyStatus" role="status"></div>
+  <section id="tab_transfer" class="tab card safe" style="display:none">
+    <h3>仓库调拨</h3>
+    <p>只调拨可售库存，两仓的留货不变。调出和调入同时记账。</p>
+    <div class="line"><input id="moveCode" placeholder="输入完整编号"><button id="moveSearch">查找来源仓</button></div>
+    <div class="line"><label>来源库存 <select id="moveFrom"><option value="">请先查询</option></select></label>
+    <label>调入仓 <select id="moveTo"><option value="">请选择</option><option>1</option><option>k38</option><option>k39</option><option>c9</option><option>my</option></select></label>
+    <label>调拨箱数 <input type="number" min="0.0001" step="0.0001" id="moveQty"></label>
+    <button id="moveSubmit">核对调拨</button></div>
+  </section>
+  <section id="tab_safety" class="tab card safe" style="display:none">
+    <h3>本机每日备份</h3>
+    <p>管理员登录后每天在此浏览器保存一次，保留最近 30 天。未打开后台的日子没有历史快照。清除站点数据会删除本机副本，请定期下载并妥善保管。</p>
+    <div class="line"><button id="backupNow">立即另存备份</button><select id="backupList" aria-label="本机备份"></select>
+      <button id="downloadBackup">下载所选备份</button></div>
+    <h3>库存异常检测</h3>
+    <p>每日备份时自动比对。差异仅供核查，不自动改数。旧日志缺失的明细需人工复核。</p>
+    <button id="checkNow">重新检查</button><pre id="issues">等待首次检测</pre>
+    <h3>从备份恢复指定库存</h3>
+    <p>选择下载的 JSON 文件，填写原库存编号。只恢复选中的库存及留货，不覆盖整库、日志或在途状态。</p>
+    <div class="line"><input type="file" id="restoreFile" accept=".json"><input id="restoreCode" placeholder="完整编号"><button id="restorePreview">核对恢复明细</button></div>
+  </section>
   <div id="tab_in" class="tab card"></div>
   <div id="tab_out" class="tab card" style="display:none;"></div>
   <div id="tab_ship" class="tab card" style="display:none;padding:16px 18px;"></div>
@@ -109,8 +134,10 @@
     <div style="padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;">
       <div style="font-weight:600;margin-bottom:10px;color:#1f2937;font-size:14px;">📦 库存文件</div>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+        <select id="importMode" aria-label="导入模式"><option value="add">新增入库（累加）</option><option value="count">盘点可售数量（保留留货）</option></select>
+        <p>数量列为可售箱数。请核对工作表和变动预览，完整恢复请用「备份与异常」。</p>
         <input type="file" id="excelFile" accept=".xlsx,.xls" style="font-size:13px;">
-        <button type="button" onclick="handleImport()" style="padding:7px 16px;border:none;border-radius:8px;background:#2f7dd1;color:#fff;cursor:pointer;font-size:13px;">导入库存</button>
+        <button type="button" onclick="handleImport()" style="padding:7px 16px;border:none;border-radius:8px;background:#2f7dd1;color:#fff;cursor:pointer;font-size:13px;">预览导入</button>
         <button type="button" onclick="exportInventory()" style="padding:7px 16px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;font-size:13px;">导出当前库存</button>
       </div>
     </div>
@@ -119,16 +146,11 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script type="module" src="js/admin.js?v=20261031a"></script>
-<script type="module" src="js/ship_plan.js?v=20261103b"></script>
-<script type="module" src="js/out_from_plan.js?v=20261002e"></script>
-<script type="module" src="js/admin_log_tools.js?v=20261116b"></script>
-<script type="module" src="js/admin_reconcile.js?v=20261031b"></script>
+<script type="module" src="js/admin.js?v=20261216a"></script>
+<script type="module" src="js/ship_plan.js?v=20261216a"></script>
 <script type="module" src="js/image_upload.js?v=20260801f"></script>
-<script type="module" src="js/transit_admin.js?v=20261001c"></script>
-<script type="module" src="js/transit_inbound.js?v=20261020a"></script>
-<script type="module" src="js/transit_inbound_fix.js?v=20260918b"></script>
-<script type="module" src="js/boxes.js?v=20260815m"></script>
+<script type="module" src="js/transit_admin.js?v=20261216a"></script>
+<script type="module" src="js/boxes.js?v=20261216a"></script>
 <script type="module" src="js/sales_snapshot.js?v=20261113c"></script>
 
 </body>

@@ -1,3 +1,5 @@
+import {remember} from './stock_store.js';
+import {comparison,impact,order} from './stock_audit.js';
 /**
  * 日志：翻页 + 撤销；留货列表翻页
  * v20260821b reserve list: edit qty/time/customer + page
@@ -48,125 +50,6 @@ function fmtReserveAt(at){
   return d.getFullYear() + "-" + p(d.getMonth()+1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
 }
 
-function invId(code, color, warehouse){
-  return String(code || "") + "_" + String(color || "") + "_" + String(warehouse || "").toLowerCase();
-}
-
-async function writeUndoLog(orig, note){
-  await addDoc(collection(db, "logs"), {
-    timestamp: serverTimestamp(),
-    type: "撤销",
-    code: orig.code || "",
-    spec: orig.spec || "",
-    color: orig.color || "",
-    warehouse: orig.warehouse || "",
-    qty: Number(orig.qty || 0),
-    customer: (orig.customer || "") + (note ? " | " + note : "")
-  });
-}
-
-window.undoLogEntry = async function(logId){
-  if(!auth.currentUser) return alert("请先登录");
-  var snap = await getDoc(doc(db, "logs", logId));
-  if(!snap.exists()) return alert("日志不存在");
-  var L = snap.data();
-  if(L.type === "撤销") return alert("撤销记录本身不能再撤销");
-  if(L.undone) return alert("该记录已撤销过");
-
-  var type = L.type || "";
-  var qty = Number(L.qty || 0);
-  var code = L.code || "";
-  var color = L.color || "";
-  var warehouse = String(L.warehouse || "").toLowerCase();
-  var id = invId(code, color, warehouse);
-
-  if(!confirm("确认撤销？\n类型：" + type + "\n编号：" + code + " 色号：" + (color || "-") + "\n仓库：" + warehouse + "\n数量：" + qty + "\n客户：" + (L.customer || "-") + "\n\n将尽量恢复库存/留货数量")) return;
-
-  try {
-    var ref = doc(db, "inventory", id);
-    var invSnap = await getDoc(ref);
-    var data = invSnap.exists() ? invSnap.data() : null;
-
-    if(type === "出库"){
-      if(!data){
-        await setDoc(ref, {
-          code: code, spec: L.spec || "", color: color, warehouse: warehouse,
-          stock: qty, reservedList: [], lastUpdate: serverTimestamp()
-        });
-      } else {
-        var newStock = Number((Number(data.stock || 0) + qty).toFixed(4));
-        await updateDoc(ref, { stock: newStock, lastUpdate: serverTimestamp() });
-      }
-      await writeUndoLog(L, "撤销出库，可售+" + qty);
-    } else if(type === "入库"){
-      if(!data) return alert("库存记录不存在，无法撤销入库");
-      var st = Number(data.stock || 0);
-      var useQty = qty;
-      if(useQty > st){
-        if(!confirm("当前可售仅 " + st + "，小于入库量 " + qty + "。将可售扣到 0，是否继续？")) return;
-        useQty = st;
-      }
-      var ns = Number((st - useQty).toFixed(4));
-      var list = Array.isArray(data.reservedList) ? data.reservedList : [];
-      var hasR = list.some(function(r){ return r && Number(r.qty || 0) > 0; });
-      if(ns <= 0 && !hasR) await deleteDoc(ref);
-      else await updateDoc(ref, { stock: Math.max(0, ns), lastUpdate: serverTimestamp() });
-      await writeUndoLog(L, "撤销入库，可售-" + useQty);
-    } else if(type === "留货"){
-      if(!data) return alert("库存记录不存在，无法撤销留货");
-      var list2 = Array.isArray(data.reservedList) ? data.reservedList.map(function(x){
-        return { customer: (x && x.customer) || "", qty: Number((x && x.qty) || 0), time: x && x.time ? x.time : null };
-      }) : [];
-      var need = qty;
-      var cust = String(L.customer || "").trim();
-      for(var i = 0; i < list2.length && need > 0; i++){
-        var okCust = !cust || String(list2[i].customer || "").indexOf(cust) >= 0 || cust.indexOf(String(list2[i].customer || "")) >= 0;
-        if(!okCust && cust) continue;
-        var q = Number(list2[i].qty || 0);
-        if(q <= 0) continue;
-        var take = Math.min(q, need);
-        list2[i].qty = Number((q - take).toFixed(4));
-        need = Number((need - take).toFixed(4));
-      }
-      list2 = list2.filter(function(x){ return Number(x.qty || 0) > 0; });
-      var back = Number((qty - need).toFixed(4));
-      if(back <= 0) return alert("找不到对应留货记录，无法撤销");
-      var ns2 = Number((Number(data.stock || 0) + back).toFixed(4));
-      await updateDoc(ref, { stock: ns2, reservedList: list2, lastUpdate: serverTimestamp() });
-      await writeUndoLog(L, "撤销留货，可售+" + back);
-    } else if(type === "取消留货"){
-      if(!data) return alert("库存记录不存在");
-      var st3 = Number(data.stock || 0);
-      var use3 = qty;
-      if(use3 > st3){
-        if(!confirm("可售不足，无法完整恢复留货。是否按可售 " + st3 + " 恢复？")) return;
-        use3 = st3;
-      }
-      if(use3 <= 0) return alert("可售为 0，无法恢复留货");
-      var list3 = Array.isArray(data.reservedList) ? data.reservedList.slice() : [];
-      list3.push({ customer: L.customer || "", qty: use3 });
-      await updateDoc(ref, {
-        stock: Number((st3 - use3).toFixed(4)),
-        reservedList: list3,
-        lastUpdate: serverTimestamp()
-      });
-      await writeUndoLog(L, "撤销取消留货，重新留货 " + use3);
-    } else {
-      return alert("暂不支持撤销类型：" + type);
-    }
-
-    try {
-      await updateDoc(doc(db, "logs", logId), { undone: true, undoneAt: serverTimestamp() });
-    } catch(e){ console.warn(e); }
-
-    alert("撤销成功");
-    if(typeof window.reloadLogsPaged === "function") window.reloadLogsPaged();
-  } catch(e){
-    console.error(e);
-    alert("撤销失败：" + (e.message || e));
-  }
-};
-
 function renderLogPage(){
   var tbody = $("logTable");
   if(!tbody) return;
@@ -178,13 +61,13 @@ function renderLogPage(){
   var slice = logCache.slice(start, start + LOG_PAGE);
   tbody.innerHTML = "";
   if(!slice.length){
-    tbody.innerHTML = "<tr><td colspan='9' style='padding:16px;text-align:center;color:#888;'>暂无日志</td></tr>";
+    tbody.innerHTML = "<tr><td colspan='10' style='padding:16px;text-align:center;color:#888;'>暂无日志</td></tr>";
   } else {
     slice.forEach(function(row){
       var l = row.data;
       var time = l.timestamp && l.timestamp.toDate ? l.timestamp.toDate().toLocaleString() : "";
       var undone = l.undone ? "（已撤销）" : "";
-      var canUndo = !l.undone && l.type !== "撤销" && /^(出库|入库|留货|取消留货)$/.test(l.type || "");
+      var canUndo = (l.before || (l.type==='出库' && l.fromFree===l.qty)) && !l.undone && !l.containerNo && !l.transitId && /^(出库|入库|留货|取消留货|修改留货)$/.test(l.type || "");
       var btn = canUndo
         ? "<button type='button' data-undo='" + esc(row.id) + "' style='padding:4px 10px;border:1px solid #fca5a5;background:#fef2f2;color:#b91c1c;border-radius:6px;cursor:pointer;font-size:12px;'>撤销</button>"
         : "<span style='font-size:12px;color:#94a3b8;'>" + (undone || "-") + "</span>";
@@ -197,6 +80,7 @@ function renderLogPage(){
         "<td style='padding:8px 10px;'>" + esc(l.qty) + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.warehouse || "") + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.customer || "") + "</td>" +
+      "<td style='padding:8px;font-size:12px;min-width:200px;'>"+esc(comparison(l))+"<br>"+esc(l.source||"")+"</td>"+
         "<td style='padding:8px 10px;'>" + btn + "</td></tr>";
     });
   }
@@ -227,17 +111,22 @@ function applyLogFilter(){
   renderLogPage();
 }
 
-async function loadLogsPaged(){
+let cursor=null;
+async function loadLogsPaged(older=false){
   var tbody = $("logTable");
-  if(tbody) tbody.innerHTML = "<tr><td colspan='9' style='padding:12px;color:#666;'>加载中…</td></tr>";
+  if(tbody) tbody.innerHTML = "<tr><td colspan='10' style='padding:12px;color:#666;'>加载中…</td></tr>";
   try {
-    var snap = await getDocs(query(collection(db, "logs"), orderBy("timestamp", "desc"), limit(2000)));
-    logAll = [];
+    const constraints=[orderBy('timestamp','desc')];
+    if(older && cursor) constraints.push(startAfter(cursor));
+    var snap=await getDocs(query(collection(db,"logs"),...constraints,limit(250)));
+    if(!older) logAll=[];
+    cursor=snap.docs.at(-1);
+    if($("logMore")) $("logMore").disabled=snap.size<250;
     snap.forEach(function(d){ logAll.push({ id: d.id, data: d.data() }); });
     applyLogFilter();
   } catch(e){
     console.error(e);
-    if(tbody) tbody.innerHTML = "<tr><td colspan='9' style='padding:12px;color:#b91c1c;'>加载失败</td></tr>";
+    if(tbody) tbody.innerHTML = "<tr><td colspan='10' style='padding:12px;color:#b91c1c;'>加载失败</td></tr>";
   }
 }
 window.reloadLogsPaged = loadLogsPaged;
@@ -245,26 +134,27 @@ window.reloadLogsPaged = loadLogsPaged;
 function enhanceLogPage(){
   var tab = $("tab_log");
   if(!tab) return;
-  if(tab.dataset.logTools === "1" && $("logPageInfo")) return;
+  if(tab.dataset.logTools === "1" && $("logPageInfo")) return loadLogsPaged();
   tab.innerHTML =
     "<h3 style='margin:0 0 12px;'>日志</h3>" +
     "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;'>" +
     "<button type='button' onclick='downloadLogs()' style='padding:7px 14px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;'>下载CSV</button>" +
-    "<button type='button' id='logReload' style='padding:7px 14px;border:none;border-radius:8px;background:#2f7dd1;color:#fff;cursor:pointer;'>刷新</button>" +
+    "<button type='button' id='logMore'>加载更早记录</button><button type='button' id='logReload' style='padding:7px 14px;border:none;border-radius:8px;background:#2f7dd1;color:#fff;cursor:pointer;'>刷新</button>" +
     "<input id='logSearch' placeholder='搜索编号/客户/仓库' style='flex:1;min-width:140px;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;'>" +
-    "<select id='logType' style='padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;'><option value=''>全部类型</option><option value='入库'>入库</option><option value='出库'>出库</option><option value='留货'>留货</option><option value='取消留货'>取消留货</option><option value='撤销'>撤销</option></select>" +
-    "<span style='font-size:12px;color:#64748b;'>最近 2000 条。可撤销出库/入库/留货。每页 " + LOG_PAGE + " 条。</span></div>" +
+    "<select id='logType' style='padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;'><option value=''>全部类型</option><option value='入库'>入库</option><option value='出库'>出库</option><option value='留货'>留货</option><option value='取消留货'>取消留货</option><option value='撤销'>撤销</option><option>调入</option><option>调出</option><option>修改留货</option><option>盘点</option></select>" +
+    "<span style='font-size:12px;color:#64748b;'>每批 250 条，搜索范围为已加载记录。可撤销出库/入库/留货。每页 " + LOG_PAGE + " 条。</span></div>" +
     "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;min-width:720px;'>" +
     "<thead><tr style='background:#f1f5f9;text-align:left;'>" +
     "<th style='padding:8px 10px;'>时间</th><th style='padding:8px 10px;'>类型</th><th style='padding:8px 10px;'>编号</th>" +
     "<th style='padding:8px 10px;'>规格</th><th style='padding:8px 10px;'>色号</th><th style='padding:8px 10px;'>数量</th>" +
-    "<th style='padding:8px 10px;'>仓库</th><th style='padding:8px 10px;'>客户</th><th style='padding:8px 10px;'>操作</th>" +
+    "<th style='padding:8px 10px;'>仓库</th><th style='padding:8px 10px;'>客户</th><th>变动前后</th><th style='padding:8px 10px;'>操作</th>" +
     "</tr></thead><tbody id='logTable'></tbody></table></div>" +
     "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px;'>" +
     "<button type='button' id='logPrev' style='padding:6px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;'>上一页</button>" +
     "<span id='logPageInfo' style='font-size:13px;color:#475569;'></span>" +
     "<button type='button' id='logNext' style='padding:6px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;'>下一页</button></div>";
   tab.dataset.logTools = "1";
+  $("logMore").onclick=async function(){this.disabled=true;await loadLogsPaged(true);};
   $("logReload").onclick = function(){ loadLogsPaged(); };
   $("logPrev").onclick = function(){ logPage--; renderLogPage(); };
   $("logNext").onclick = function(){ logPage++; renderLogPage(); };
@@ -303,7 +193,7 @@ function renderResPage(){
       tbody.innerHTML += "<tr style='" + rowStyle + "'>" +
         "<td style='padding:10px 12px;'>" + esc(row.code) + "</td>" +
         "<td style='padding:10px 12px;'>" + esc(row.spec || "-") + "</td>" +
-        "<td style='padding:10px 12px;'>" + esc(row.color || "-") + "</td>" +
+        "<td style='padding:10px 12px;'>" + esc(row.color || "-") + " / " + esc(row.warehouse || "-") + "</td>" +
         "<td style='padding:10px 12px;font-weight:600;'>" + esc(row.qty) + "</td>" +
         "<td style='padding:10px 12px;'>" + esc(row.customer || "") + "</td>" +
         "<td style='padding:10px 12px;font-size:12px;color:#475569;'>" + esc(fmtReserveAt(row.at)) + "</td>" +
@@ -329,11 +219,12 @@ async function loadReservePaged(){
     resCache = [];
     snap.forEach(function(d){
       var i = d.data();
+    remember('held',d.id,i);
       (i.reservedList || []).forEach(function(r, index){
         if(!r || Number(r.qty || 0) <= 0) return;
         resCache.push({
           id: d.id, index: index,
-          code: i.code || "", spec: i.spec || "", color: i.color || "",
+          code: i.code || "", spec: i.spec || "", color: i.color || "", warehouse: i.warehouse || "",
           qty: r.qty, customer: r.customer || "", at: r.at || null
         });
       });
@@ -372,7 +263,7 @@ function enhanceReservePage(){
     thead.innerHTML =
       "<th style='padding:10px 12px;text-align:left;'>编号</th>" +
       "<th style='padding:10px 12px;text-align:left;'>规格</th>" +
-      "<th style='padding:10px 12px;text-align:left;'>色号</th>" +
+      "<th style='padding:10px 12px;text-align:left;'>色号 / 仓库</th>" +
       "<th style='padding:10px 12px;text-align:left;'>留货数量</th>" +
       "<th style='padding:10px 12px;text-align:left;'>客户名</th>" +
       "<th style='padding:10px 12px;text-align:left;'>留货时间</th>" +
@@ -387,25 +278,25 @@ function enhanceReservePage(){
 
 function hookShowTab(){
   if(typeof window.showTab !== "function") return false;
-  if(window.showTab.__logToolsHooked) return true;
+  if(window.__logToolsHooked) return true;
   var orig = window.showTab;
   window.showTab = function(name){
     orig.apply(this, arguments);
     if(name === "log") setTimeout(enhanceLogPage, 50);
     if(name === "reserve") setTimeout(enhanceReservePage, 80);
   };
-  window.showTab.__logToolsHooked = true;
+  window.__logToolsHooked = true;
   return true;
 }
 
 function boot(){
   hookShowTab();
-  setInterval(hookShowTab, 1000);
+
   window.checkReserveShips = async function(){
     if(!confirm("检查所有留货出库，看可售有没有被多扣？只读日志，不改库存。")) return;
     var logs = [];
     var last = null;
-    while(logs.length < 20000){
+    while(true){
       var q = last
         ? query(collection(db, "logs"), orderBy("timestamp", "desc"), startAfter(last), limit(500))
         : query(collection(db, "logs"), orderBy("timestamp", "desc"), limit(500));
@@ -477,39 +368,6 @@ function boot(){
         var key = String(i.code || "") + "|" + String(i.color || "") + "|" + String(i.warehouse || "").toLowerCase();
         stockMap[key] = Number(i.stock || 0);
       });
-      var transitSnap = await getDocs(collection(db, "in_transit"));
-      var seenIn = {};
-      logs.forEach(function(row){
-        var l = row.data;
-        if(l.type !== "入库") return;
-        var k = [l.code, l.color, l.containerNo || "", l.qty].join("|");
-        seenIn[k] = true;
-      });
-      transitSnap.forEach(function(d){
-        var it = d.data() || {};
-        if(!/已入库|已入庫|已入仓/.test(String(it.status || ""))) return;
-        var qty = Number(it.inboundQty != null ? it.inboundQty : it.qty || 0);
-        if(!qty) return;
-        var k = [it.code || "", it.color || "", it.containerNo || "", qty].join("|");
-        if(seenIn[k]) return;
-        var ts = it.updatedAt && it.updatedAt.toDate ? it.updatedAt.toDate() : null;
-        logs.push({
-          id: "transit-" + d.id,
-          data: {
-            timestamp: it.updatedAt || null,
-            type: "入库",
-            code: it.code || "",
-            spec: it.spec || "",
-            color: it.color || "",
-            qty: qty,
-            warehouse: it.inboundWarehouse || "",
-            customer: "柜号" + (it.containerNo || "") + " 在途已入库补记",
-            source: "整柜入库",
-            containerNo: it.containerNo || "",
-            _ms: ts ? ts.getTime() : 0
-          }
-        });
-      });
       function msOf(l){
         if(l._ms) return l._ms;
         try { return l.timestamp && l.timestamp.toDate ? l.timestamp.toDate().getTime() : 0; } catch(e){ return 0; }
@@ -521,30 +379,19 @@ function boot(){
         if(!groups[key]) groups[key] = [];
         groups[key].push(row);
       });
-      function freeImpact(l){
-        var type = l.type || "";
-        var qty = Number(l.qty || 0);
-        var source = String(l.source || "");
-        if(type === "出库"){
-          if(l.fromFree != null && l.fromFree !== "") return Number(l.fromFree) || 0;
-          if(source.indexOf("留货出库") >= 0) return 0;
-          return qty;
-        }
-        if(type === "留货") return qty;
-        if(type === "入库" || type === "取消留货") return -qty;
-        return 0;
-      }
       Object.keys(groups).forEach(function(key){
-        var arr = groups[key].slice().sort(function(a, b){ return msOf(b.data) - msOf(a.data); });
+        var arr = groups[key].slice().sort(function(a, b){ return order(b,a); });
         var running = stockMap.hasOwnProperty(key) ? stockMap[key] : 0;
         arr.forEach(function(row){
           var l = row.data;
           row.after = running;
-          running = Number((running + freeImpact(l)).toFixed(4));
+          const delta=impact(l);
+          if(l.after) row.after=l.after.free;
+          running=l.before ? l.before.free : delta && running!==null ? Number((running-delta.free).toFixed(4)) : null;
         });
       });
-      var rows = [["时间","类型","编号","规格","色号","数量","扣可售","扣留货","操作后可售","仓库","客户","来源","柜号"]];
-      logs.sort(function(a, b){ return msOf(b.data) - msOf(a.data); });
+      var rows = [["时间","类型","编号","规格","色号","数量","扣可售","扣留货","操作后可售","仓库","客户","来源","柜号","变动前后","已撤销"]];
+      logs.sort(function(a, b){ return order(b,a); });
       logs.forEach(function(row){
         var l = row.data;
         var time = "";
@@ -555,7 +402,7 @@ function boot(){
           l.fromFree == null ? "" : l.fromFree,
           l.fromReserve == null ? "" : l.fromReserve,
           row.after == null ? "" : row.after,
-          l.warehouse || "", l.customer || "", l.source || "", l.containerNo || ""
+          l.warehouse || "", l.customer || "", l.source || "", l.containerNo || "", comparison(l), l.undone?"是":""
         ]);
       });
       var csv = rows.map(function(r){
@@ -575,27 +422,6 @@ function boot(){
       alert("导出失败：" + (e.message || e));
     }
   };
-  var origAddNew = window.addNewStock;
-  if(origAddNew && !origAddNew.__logged){
-    window.addNewStock = async function(){
-      var code = (($("new_code") && $("new_code").value) || "").trim();
-      var color = (($("new_color") && $("new_color").value) || "").trim();
-      var spec = (($("new_spec") && $("new_spec").value) || "").trim();
-      var warehouse = (($("new_warehouse") && $("new_warehouse").value) || "").toString().trim().toLowerCase();
-      var qty = Number(($("new_qty") && $("new_qty").value) || 0);
-      await origAddNew.apply(this, arguments);
-      if(code && warehouse && qty){
-        try {
-          await addDoc(collection(db, "logs"), {
-            timestamp: serverTimestamp(), type: "入库",
-            code: code, spec: spec, color: color, warehouse: warehouse, qty: qty,
-            customer: "新增库存", source: "新增"
-          });
-        } catch(e){ console.error(e); }
-      }
-    };
-    window.addNewStock.__logged = true;
-  }
   console.log("admin_log_tools.js ready v20261031a: full log csv + after-qty + transit inbound");
 }
 

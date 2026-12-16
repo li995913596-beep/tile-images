@@ -1,3 +1,4 @@
+import {comparison,audit,impact,order} from './stock_audit.js';
 /**
  * 按编号对账。只在点击时查询该编号，不扫全库。
  * v20261031a
@@ -134,20 +135,20 @@ function renderAudit(){
     groups[key].push(row);
   });
   Object.keys(groups).forEach(function(key){
-    var arr = groups[key].slice().sort(function(a, b){ return msOf(b.data) - msOf(a.data); });
+    var arr = groups[key].slice().sort((a,b)=>order(b,a));
     var running = stockMap.hasOwnProperty(key) ? stockMap[key] : 0;
     arr.forEach(function(row){
       var l = row.data;
       var qty = Number(l.qty || 0);
-      row.after = running;
-      var type = l.type || "";
-      if(type === "出库" || type === "留货") running = Number((running + qty).toFixed(4));
-      else if(type === "入库" || type === "取消留货") running = Number((running - qty).toFixed(4));
+      row.after = l.after ? l.after.free : running;
+      const delta=impact(l);
+      running=l.before ? l.before.free : delta && running!==null ? Number((running-delta.free).toFixed(4)) : null;
     });
   });
 
   var sumIn = 0, sumOut = 0, sumRes = 0, sumCancel = 0;
   logs.forEach(function(row){
+    if(row.data.undone) return;
     var q = Number(row.data.qty || 0);
     var t = row.data.type || "";
     if(t === "入库") sumIn += q;
@@ -155,19 +156,14 @@ function renderAudit(){
     else if(t === "留货") sumRes += q;
     else if(t === "取消留货") sumCancel += q;
   });
-  var current = Object.keys(stockMap).reduce(function(s, k){ return s + stockMap[k]; }, 0);
-  var expect = Number((sumIn - sumOut - sumRes + sumCancel).toFixed(4));
-  var gap = Number((current - expect).toFixed(4));
-  var gapColor = Math.abs(gap) < 0.01 ? "#15803d" : "#b91c1c";
-  $("audit_summary").innerHTML =
-    "<div style='display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;'>" + stockHtml + "</div>" +
-    "<div style='font-size:14px;line-height:1.7;'>读取：库存 " + inv.length + " 条，日志 " + logs.length + " 条（只含这个编号）<br>" +
-    "入库 " + sumIn + " · 出库 " + sumOut + " · 留货 " + sumRes + " · 取消留货 " + sumCancel + "<br>" +
-    "日志反推可售 " + expect + " · 现在可售 " + current +
-    " · <b style='color:" + gapColor + ";'>差额 " + gap + "</b>" +
-    (Math.abs(gap) < 0.01 ? "（对得上）" : "（对不上，看下面哪一笔开始岔）") + "</div>";
-
-  logs.sort(function(a, b){ return msOf(a.data) - msOf(b.data); });
+  const issues=audit(inv,logs);
+  $("audit_summary").innerHTML=stockHtml+"<p>入库 "+sumIn+" · 出库 "+sumOut+" · 留货 "+sumRes+" · 取消留货 "+sumCancel+"（不含撤销）</p>";
+  const notice=document.createElement('p');
+  notice.style.color=issues.length?'#ac450b':'#14704d';
+  notice.style.whiteSpace='pre-wrap';
+  notice.textContent=issues.length?issues.join('\n'):logs.length?'各仓可售及留货与现有记录一致':'无可核对的日志';
+  $("audit_summary").append(notice);
+  logs.sort(order);
   var html = "<table style='width:100%;border-collapse:collapse;min-width:760px;font-size:13px;'><thead><tr style='background:#f1f5f9;'>" +
     "<th style='padding:8px;text-align:left;'>时间</th><th style='padding:8px;text-align:left;'>类型</th><th style='padding:8px;text-align:left;'>编号</th><th style='padding:8px;text-align:left;'>色号</th><th style='padding:8px;text-align:right;'>数量</th><th style='padding:8px;text-align:right;'>这笔之后剩余</th><th style='padding:8px;text-align:left;'>仓库</th><th style='padding:8px;text-align:left;'>客户</th></tr></thead><tbody>";
   logs.forEach(function(row){
@@ -176,13 +172,13 @@ function renderAudit(){
     var color = t === "出库" ? "#c2410c" : (t === "入库" ? "#15803d" : "#334155");
     html += "<tr style='border-bottom:1px solid #f1f5f9;'>" +
       "<td style='padding:8px;'>" + esc(fmt(msOf(l))) + "</td>" +
-      "<td style='padding:8px;color:" + color + ";font-weight:700;'>" + esc(t) + "</td>" +
+      "<td style='padding:8px;color:" + color + ";font-weight:700;'>" + esc(t+(l.undone?'（已撤销）':'')) + "</td>" +
       "<td style='padding:8px;'>" + esc(l.code || "") + "</td>" +
       "<td style='padding:8px;'>" + esc(l.color || "") + "</td>" +
       "<td style='padding:8px;text-align:right;'>" + esc(l.qty == null ? "" : l.qty) + "</td>" +
       "<td style='padding:8px;text-align:right;font-weight:700;'>" + (row.after == null ? "" : row.after) + "</td>" +
       "<td style='padding:8px;'>" + esc(l.warehouse || "") + "</td>" +
-      "<td style='padding:8px;'>" + esc(l.customer || "") + "</td></tr>";
+      "<td style='padding:8px;'>" + esc(l.customer || "")+"<br>"+esc(comparison(l)) + "</td></tr>";
   });
   if(!logs.length) html += "<tr><td colspan='8' style='padding:12px;color:#94a3b8;'>没有这款的日志</td></tr>";
   html += "</tbody></table>";
@@ -206,7 +202,7 @@ function compareWechat(){
   });
   var wxQty = hits.reduce(function(s, h){ return s + (h.qty || 0); }, 0);
   var sysOut = lastAudit.logs.reduce(function(s, row){
-    return s + (row.data.type === "出库" ? Number(row.data.qty || 0) : 0);
+    return s + (!row.data.undone && row.data.type === "出库" ? Number(row.data.qty || 0) : 0);
   }, 0);
   var diff = Number((wxQty - sysOut).toFixed(4));
   var html = "<div>群里提到 " + hits.length + " 行，数量合计 <b>" + wxQty + "</b> · 系统已出库 <b>" + sysOut + "</b> · 差 <b style='color:" + (Math.abs(diff) < 0.01 ? "#15803d" : "#b91c1c") + ";'>" + diff + "</b></div>";

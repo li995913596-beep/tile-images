@@ -1,7 +1,7 @@
 import { db } from "./firebase.js";
 import {
   collection,
-  getDocs,
+  getDocsFromServer as getDocs, orderBy,
   query,
   limit,
   startAfter
@@ -94,17 +94,17 @@ function loadLocalCache(){
     var obj = JSON.parse(raw);
     if(!obj || !Array.isArray(obj.items) || !obj.loadedAt) return null;
     if((Date.now() - Number(obj.loadedAt)) >= CACHE_TTL_MS) return null;
-    return { items: obj.items, loadedAt: Number(obj.loadedAt) };
+    return { items: obj.items, loadedAt: Number(obj.loadedAt), marker:obj.marker };
   } catch(e){
     console.warn("读取本地库存缓存失败", e);
     return null;
   }
 }
 
-function saveLocalCache(items, loadedAt){
+function saveLocalCache(items, loadedAt, marker){
   try {
     var payload = JSON.stringify({
-      loadedAt: loadedAt,
+      loadedAt: loadedAt, marker,
       items: serializeItems(items)
     });
     localStorage.setItem(CACHE_KEY, payload);
@@ -139,6 +139,7 @@ async function fetchAllInventory(){
       const item = docSnap.data();
       if (item.hidden) return;
       const { total, detail } = getReserveInfo(item);
+      if(Number(item.stock)===0 && !total) return;
       items.push({
         ...item,
         _id: docSnap.id,
@@ -157,10 +158,27 @@ async function fetchAllInventory(){
   return items;
 }
 
+let checked=0;
+async function version(){
+  const snap=await getDocs(query(collection(db,'inventory'),orderBy('lastUpdate','desc'),limit(1)));
+  const d=snap.docs[0], ts=d?.data().lastUpdate;
+  return d ? [d.id,ts?.seconds,ts?.nanoseconds].join(':') : 'empty';
+}
+function stamp(hit,warning=''){
+  const el=document.getElementById('stockAsOf');
+  if(el) el.textContent='库存读取时间 '+new Date(hit.loadedAt).toLocaleString()+' · '+(warning||'发货前请刷新核实');
+  return hit.items;
+}
+window.addEventListener('storage',e=>{if(e.key===CACHE_KEY){invCache=null;checked=0;}});
 async function getInventory(force){
   if(!force){
     var hit = ensureMemoryCache();
-    if(hit) return hit.items;
+    if(hit) {
+      if(Date.now()-checked<60000) return stamp(hit);
+      try {
+        if(hit.marker && hit.marker===await version()){checked=Date.now(); return stamp(hit);}
+      } catch {return stamp(hit,'暂时无法校验最新库存，当前为缓存');}
+    }
   } else {
     invCache = null;
     try { localStorage.removeItem(CACHE_KEY); } catch(e){}
@@ -168,13 +186,14 @@ async function getInventory(force){
   if(invLoading) return invLoading;
   invLoading = (async () => {
     try {
+      const marker=await version();
       const items = await fetchAllInventory();
       const loadedAt = Date.now();
-      invCache = { items, loadedAt };
-      saveLocalCache(items, loadedAt);
+      invCache = { items, loadedAt, marker }; checked=loadedAt;
+      saveLocalCache(items, loadedAt, marker);
       console.log("库存缓存已更新，共", items.length, "条，本地有效约", (CACHE_TTL_MS / 3600000), "小时");
       try { showReserveOverdueBanner(items); } catch(e){ console.warn(e); }
-      return items;
+      return stamp(invCache);
     } finally {
       invLoading = null;
     }

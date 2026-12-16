@@ -293,7 +293,7 @@ function buildAdminUI(){
 
 function hookShowTab(){
   if(typeof window.showTab !== "function") return false;
-  if(window.showTab.__groutHooked) return true;
+  if(window.__groutHooked) return true;
   var orig = window.showTab;
   window.showTab = function(name){
     orig.apply(this, arguments);
@@ -302,7 +302,7 @@ function hookShowTab(){
       window.reloadGrout();
     }
   };
-  window.showTab.__groutHooked = true;
+  window.__groutHooked = true;
   return true;
 }
 

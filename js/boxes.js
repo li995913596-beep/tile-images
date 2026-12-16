@@ -422,7 +422,7 @@ function buildAdminUI(){
 
 function hookShowTab(){
   if(typeof window.showTab !== "function") return false;
-  if(window.showTab.__boxesHooked) return true;
+  if(window.__boxesHooked) return true;
   var orig = window.showTab;
   window.showTab = function(name){
     orig.apply(this, arguments);
@@ -431,7 +431,7 @@ function hookShowTab(){
       window.reloadBoxes();
     }
   };
-  window.showTab.__boxesHooked = true;
+  window.__boxesHooked = true;
   return true;
 }
 

@@ -1,0 +1,17 @@
+.safe { padding: 18px; color:#1f3448; }
+.safe .line {display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:14px 0}
+.safe select, .safe input, #importMode, #opf_preview select {padding:8px; max-width:100%; border:1px solid #b8cad8; border-radius:7px; background:white; color:#183550}
+.safe button {padding:9px 15px; background:#126557; color:white; border:0; border-radius:8px; cursor:pointer}
+.safe button.secondary {background:#e4edf3;color:#26405b}
+.safe p, #dailyStatus {color:#456378; font-size:14px; line-height:1.6}
+#dailyStatus {margin:10px 0; cursor:pointer}
+.safe pre {font:inherit; font-size:14px;white-space:pre-wrap; overflow-wrap:anywhere; background:#f3f7fa; padding:12px; border-radius:8px}
+dialog.safe {border:0; border-radius:14px; width:min(620px,88vw); max-height:83vh;box-shadow:0 10px 60px #03162640}
+dialog.safe::backdrop {background:#0b244673}
+dialog.safe pre {max-height:48vh;overflow:auto}
+#opf_preview .planline {padding:12px; margin:10px 0; border-left:4px solid #278375; background:#f3f9f7}
+#opf_preview .review {border-color:#bd5805;background:#fff6e9}
+#opf_preview .line {margin:8px 0}
+#opf_preview input[type=number] {width:92px}
+#opf_preview input[type=checkbox] {width:auto}
+#opf_preview select {max-width:100%}
