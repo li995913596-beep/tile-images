@@ -139,7 +139,7 @@ window.loadReport = async function(preset){
 
     snap.forEach(d => {
       const l = d.data();
-      if(l.type !== "出库") return;
+      if(l.undone || l.type !== "出库") return;
       if(whFilter && String(l.warehouse || "").toLowerCase() !== whFilter) return;
       const code = (l.code || "未知").toString();
       const qty = Number(l.qty || 0);

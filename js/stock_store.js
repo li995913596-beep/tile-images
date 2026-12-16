@@ -1,0 +1,59 @@
+import {db,auth} from './firebase.js';
+import {collection,doc,getDocFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import {check} from './stock_engine.js';
+import {prepare,writeBatchState} from './stock_batch.js';
+
+export const newToken = () => doc(collection(db,'logs')).id;
+export const read = async (id,table='inventory') => (await getDocFromServer(doc(db,table,id))).data() ?? null;
+export const at = id => document.getElementById(id);
+export const val = id => at(id)?.value.trim() || '';
+export const seen = new Map();
+export function remember(area,id,item) { seen.set(area+':'+id,item); }
+export function displayed(area,id) {
+  const d=seen.get(area+':'+id);
+  check(d,'请重新查询后再操作');
+  return d;
+}
+let running=false;
+export async function guard(fn) {
+  if(running) return alert('上一笔还在处理中，请稍候');
+  running=true;
+  try { return await fn(); }
+  catch(e) { alert('未确认完成，请先核对库存与日志，勿重复操作。\n'+e.message); }
+  finally { running=false; }
+}
+export async function submit(lines,{title='请核对数量',token=newToken(),undo=null,approve}={}) {
+  check(auth.currentUser,'请先登录');
+  const actor=auth.currentUser.uid;
+  const batch=prepare(lines,token);
+  const ok=approve ? await approve(batch) : await review(title,batch.summary,'确认提交 '+lines.length+' 条');
+  if(!ok) return false;
+  check(auth.currentUser?.uid===actor,"登录已改变，请重新操作");
+  await runTransaction(db,async tx=>{
+    const ref=(table,id)=>doc(db,table,id);
+    await writeBatchState({
+      read:async (t,id)=>(await tx.get(ref(t,id))).data() ?? null,
+      put:(t,id,d)=>tx.set(ref(t,id),d),
+      patch:(t,id,d)=>tx.update(ref(t,id),d),
+      remove:(t,id)=>tx.delete(ref(t,id))
+    },batch,undo,serverTimestamp());
+  });
+  for(const k of seen.keys()) if(batch.originals.has(k.slice(k.indexOf(':')+1))) seen.delete(k);
+  try { localStorage.removeItem('tile_inv_cache_v1'); } catch {}
+  window.dispatchEvent(new CustomEvent('inventory-changed',{detail:batch.logs}));
+  return true;
+}
+
+export function review(title, body, action) {
+  return new Promise(resolve=>{
+    const box=document.createElement('dialog');
+    box.className='safe';
+    box.innerHTML='<h3></h3><pre></pre><form method="dialog" class="line"><button value="no" autofocus class="secondary">取消</button><button value="yes"></button></form>';
+    box.querySelector('h3').textContent=title;
+    box.querySelector('pre').textContent=body;
+    box.querySelector('[value=yes]').textContent=action;
+    box.onclose=()=>{ box.remove(); resolve(box.returnValue==='yes'); };
+    document.body.append(box);
+    box.showModal();
+  });
+}
