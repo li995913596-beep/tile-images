@@ -9,9 +9,22 @@
 dialog.safe {border:0; border-radius:14px; width:min(620px,88vw); max-height:83vh;box-shadow:0 10px 60px #03162640}
 dialog.safe::backdrop {background:#0b244673}
 dialog.safe pre {max-height:48vh;overflow:auto}
-#opf_preview .planline {padding:12px; margin:10px 0; border-left:4px solid #278375; background:#f3f9f7}
-#opf_preview .review {border-color:#bd5805;background:#fff6e9}
-#opf_preview .line {margin:8px 0}
-#opf_preview input[type=number] {width:92px}
-#opf_preview input[type=checkbox] {width:auto}
-#opf_preview select {max-width:100%}
+#opf_preview {overflow-x:auto; color:#23384d}
+#opf_preview table {width:100%;min-width:800px;border-collapse:collapse;font-size:14px}
+#opf_preview th,#opf_preview td {padding:9px 6px;text-align:center;border-bottom:1px solid #dee6ed}
+#opf_preview th {white-space:nowrap;background:#edf3f8}
+#opf_preview td:first-child {text-align:left}
+#opf_preview small {display:block;color:#556677}
+#opf_preview .opf-color {font-weight:700;color:#115e59}
+#opf_preview input[type=number] {width:77px;box-sizing:border-box;padding:7px;border:1px solid #a8baca;border-radius:6px}
+#opf_preview input[type=checkbox] {width:auto;vertical-align:middle}
+#opf_preview select {width:118px;padding:6px}
+#opf_preview td:nth-child(4) select {width:84px}
+#opf_preview button {font-size:12px;padding:5px;color:#225e89;background:transparent;border:0;cursor:pointer}
+#opf_preview .remove {color:#993335}
+#opf_preview .opf-split {color:#106758;font-weight:600;max-width:170px}
+#opf_preview .attention,#opf_preview .opf-note {background:#fff6e9}
+#opf_preview .attention .opf-split,#opf_preview .opf-note {color:#934410}
+#opf_preview .opf-note label {display:inline-block;font-weight:bold;margin-left:12px}
+#opf_btn_confirm:disabled {opacity:.5;cursor:not-allowed!important}
+#opf_summary {margin-right:14px;font-size:14px;line-height:2}

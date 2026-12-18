@@ -19,7 +19,11 @@ export async function guard(fn) {
   if(running) return alert('上一笔还在处理中，请稍候');
   running=true;
   try { return await fn(); }
-  catch(e) { alert('未确认完成，请先核对库存与日志，勿重复操作。\n'+e.message); }
+  catch(e) {
+    const quota=e.code==='resource-exhausted'||/quota exceeded/i.test(e.message);
+    alert(quota ? 'Firebase 额度不足，无法确认操作结果。请勿重复提交。额度恢复后请先核对库存和日志。' :
+      '未确认完成，请先核对库存与日志，勿重复操作。\n'+e.message);
+  }
   finally { running=false; }
 }
 export async function submit(lines,{title='请核对数量',token=newToken(),undo=null,approve}={}) {
@@ -39,7 +43,6 @@ export async function submit(lines,{title='请核对数量',token=newToken(),und
     },batch,undo,serverTimestamp());
   });
   for(const k of seen.keys()) if(batch.originals.has(k.slice(k.indexOf(':')+1))) seen.delete(k);
-  try { localStorage.removeItem('tile_inv_cache_v1'); } catch {}
   window.dispatchEvent(new CustomEvent('inventory-changed',{detail:batch.logs}));
   return true;
 }
