@@ -1,4 +1,4 @@
-import {wh,check} from './stock_engine.js';
+import {wh,check,issue} from './stock_engine.js';
 function cleanTok(s){
   return String(s || "").replace(/[。．.、，,\s]+$/g, "").replace(/^[。．.、，,\s]+/g, "").trim();
 }
@@ -170,4 +170,18 @@ export function validatePlan(row) {
   check(exact(row.item,c.data)||row.confirmed,'编号、色号、规格或仓库不一致，请人工核对');
   check(Number(row.item.qty)===Number(row.qty)||row.confirmed,'出库数与计划不符，请人工核对');
   return c;
+}
+
+// Preserve the original selection even after an earlier line removes a reservation.
+export function planDeductions() {
+  const positions=new Map();
+  return (id,stock,params,token)=>{
+    if(!positions.has(id)) positions.set(id,(stock.reservedList||[]).map((_,i)=>i));
+    const map=positions.get(id);
+    const index=params.index<0?-1:map.indexOf(params.index);
+    check(params.index<0||index>=0,'这笔留货已被前一行用完');
+    const result=issue(stock,{...params,index},token);
+    if(result.next.reservedList.length<map.length) map.splice(index,1);
+    return result;
+  };
 }

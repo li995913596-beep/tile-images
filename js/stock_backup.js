@@ -89,58 +89,54 @@ async function capture(uid,previous) {
     Object.assign(byId.get(l.originalLog).data,{undone:true,undoneAt:l.timestamp,undoBatch:l.batch});
   const logs=[...byId.values()];
   check(uid===user(),'登录已改变');
-  return {schema:1,project,created:new Date().toISOString(),inventory,transit,logs,issues:audit(inventory,logs)};
-}
-function show(data) {
-  const info=new Date(data.created).toLocaleString()+' · 库存 '+data.inventory.length+' 条 · 待核查 '+data.issues.length+' 项';
-  status.textContent='本机已备份 · '+info+'　查看详情 ›';
-  at('issues').textContent=info+'\n'+(data.issues.join('\n')||'没有发现差异');
+  return {schema:1,project,created:new Date().toISOString(),inventory,transit,logs};
 }
 let busy=false;
-async function backup(manual=false) {
-  const uid=user(),today=day();
+async function listCopies(uid) {
+  const names=await keys(uid);
+  if(uid!==user()) return;
+  at('backupList').replaceChildren(...names.reverse().map(k=>new Option(
+    k.length===10?k+' 自动':new Date(k.slice(11)).toLocaleString()+' 手动',k)));
+  at('issues').textContent='尚未检查';
+  status.textContent=names.length?'本机最近备份 '+at('backupList').options[0].text+'　查看 ›':'本机手动备份　查看 ›';
+}
+async function backup() {
+  const uid=user();
   check(uid && !busy,'仍在备份或未登录');
   busy=true;
   try {
-    const list=await keys(uid);
-    let data;
-    if(!manual && list.includes(today)) data=await unpack(await loadFile(uid,list.at(-1)));
-    else {
-      status.textContent='正在读取库存并核对日志…';
-      const previous=!manual && list.length?await unpack(await loadFile(uid,list.at(-1))):null;
-      data=await capture(uid,previous);
-      const name=manual?today+' '+new Date().toISOString():today;
-      await store(uid,name,data);
-    }
-    if(user()!==uid) return;
-    const names=await keys(uid);
-    at('backupList').replaceChildren(...names.reverse().map(k=>new Option(k.length===10?k+' 自动':new Date(k.slice(11)).toLocaleString()+' 手动',k)));
-    show(data);
+    const last=(await keys(uid)).at(-1);
+    const previous=last?await unpack(await loadFile(uid,last)):null;
+    check(uid===user(),'登录已改变');
+    status.textContent='正在手动备份…';
+    const data=await capture(uid,previous);
+    await store(uid,day()+' '+data.created,data);
+    await listCopies(uid);
   } catch(e){
-    status.textContent='备份未完成，请在“备份与异常”中重试 · '+e.message;
+    status.textContent='备份未完成 · '+e.message;
     throw e;
   } finally { busy=false; }
 }
-let doneDay='', retry=0;
-async function tick(){
-  if(!user() || day()===doneDay || busy || Date.now()<retry) return;
-  const uid=user();
-  const run=()=>backup();
-  try {
-    if(navigator.locks) await navigator.locks.request('daily:'+project+uid,run);
-    else await run();
-    if(uid===user()) doneDay=day();
-  } catch {retry=Date.now()+3600000;}
-}
-onAuthStateChanged(auth,()=>{
-  doneDay='';retry=0;status.textContent='';at('issues').textContent='';
-  at('backupList').replaceChildren();tick();
+// Login only lists local keys. No timer, retries or remote reads.
+onAuthStateChanged(auth,account=>{
+  status.textContent='';at('issues').textContent='';
+  at('backupList').replaceChildren();
+  if(account) listCopies(account.uid).catch(()=>{
+    status.textContent='本机备份列表不可用，请检查浏览器存储设置';
+  });
 });
-setInterval(tick,60000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden) tick();});
-at('backupNow').onclick=at('checkNow').onclick=()=>guard(async()=>{
-  check(!busy,'备份进行中');
-  await backup(true);
+at('backupNow').onclick=()=>guard(async()=>{
+  if(confirm('将读取线上库存、在途和日志，首次备份需要读取全部历史。确认手动备份？')) await backup();
+});
+at('backupList').onchange=()=>{at('issues').textContent='尚未检查';};
+at('checkNow').onclick=()=>guard(async()=>{
+  const uid=user(), k=val('backupList');
+  check(k,'请先选择已有的本机备份');
+  const data=await unpack(await loadFile(uid,k));
+  if(user()!==uid || k!==val('backupList')) return;
+  const issues=audit(data.inventory,data.logs);
+  at('issues').textContent='备份时间 '+new Date(data.created).toLocaleString()+' · 待核查 '+issues.length+' 项\n'+
+    (issues.join('\n')||'没有发现差异');
 });
 at('downloadBackup').onclick=()=>guard(async()=>{
   const k=val('backupList'), file=await loadFile(user(),k);
@@ -169,6 +165,6 @@ at('restorePreview').onclick=()=>guard(async()=>{
   check(lines.length,'没有选择要恢复的库存');
   if(!await review('仅覆盖已选记录，之后的业务须人工核对','继续将先在本机备份当前数据，再做最终确认。','继续')) return;
   check(!busy,'请等待当前备份结束');
-  await backup(true);
+  await backup();
   if(await submit(lines,{title:'最后确认：覆盖选定库存及留货'})) alert('已恢复所选库存。日志及在途记录已保留。');
 });

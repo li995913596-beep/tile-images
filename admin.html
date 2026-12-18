@@ -5,7 +5,7 @@
 <title>库存管理后台</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="css/style.css?v=20260908c">
-<link rel="stylesheet" href="css/stock.css?v=20261216a">
+<link rel="stylesheet" href="css/stock.css?v=20261218b">
 </head>
 <body>
 <header>
@@ -47,13 +47,13 @@
     <button id="moveSubmit">核对调拨</button></div>
   </section>
   <section id="tab_safety" class="tab card safe" style="display:none">
-    <h3>本机每日备份</h3>
-    <p>管理员登录后每天在此浏览器保存一次，保留最近 30 天。未打开后台的日子没有历史快照。清除站点数据会删除本机副本，请定期下载并妥善保管。</p>
+    <h3>本机手动备份</h3>
+    <p>登录不自动备份。点击备份会读取库存、在途和日志，首次读取全部历史。保留最近 30 天的本机备份，请及时下载保存。</p>
     <div class="line"><button id="backupNow">立即另存备份</button><select id="backupList" aria-label="本机备份"></select>
       <button id="downloadBackup">下载所选备份</button></div>
     <h3>库存异常检测</h3>
-    <p>每日备份时自动比对。差异仅供核查，不自动改数。旧日志缺失的明细需人工复核。</p>
-    <button id="checkNow">重新检查</button><pre id="issues">等待首次检测</pre>
+    <p>仅核对所选本机备份的库存和日志，不读取线上数据。差异需人工复核。</p>
+    <button id="checkNow">检查所选备份</button><pre id="issues">尚未检查</pre>
     <h3>从备份恢复指定库存</h3>
     <p>选择下载的 JSON 文件，填写原库存编号。只恢复选中的库存及留货，不覆盖整库、日志或在途状态。</p>
     <div class="line"><input type="file" id="restoreFile" accept=".json"><input id="restoreCode" placeholder="完整编号"><button id="restorePreview">核对恢复明细</button></div>
@@ -146,7 +146,8 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script type="module" src="js/admin.js?v=20261216a"></script>
+<script type="importmap">{"imports":{"./js/stock_store.js":"./js/stock_store.js?v=20261218b"}}</script>
+<script type="module" src="js/admin.js?v=20261218b"></script>
 <script type="module" src="js/ship_plan.js?v=20261216a"></script>
 <script type="module" src="js/image_upload.js?v=20260801f"></script>
 <script type="module" src="js/transit_admin.js?v=20261216a"></script>

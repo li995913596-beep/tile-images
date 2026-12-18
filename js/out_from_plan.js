@@ -1,8 +1,8 @@
 import {db} from './firebase.js';
 import {collection,getDocsFromServer,query,where,limit} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import {at as $,val,guard,submit,newToken} from './stock_store.js';
-import {issue,check,quantity,label,describe} from './stock_engine.js';
-import {parsePlan,exact,pick,validatePlan} from './stock_plan.js';
+import {check,quantity,balances,rowsOf,round} from './stock_engine.js';
+import {parsePlan,exact,pick,validatePlan,planDeductions} from './stock_plan.js?v=20261218b';
 function esc(s){
   var t = String(s == null ? "" : s);
   var amp = String.fromCharCode(38);
@@ -41,56 +41,131 @@ async function find(code, prefix=false) {
   const snap=await getDocsFromServer(q);
   return snap.docs.filter(d=>!d.data().hidden).map(d=>({id:d.id,data:d.data()}));
 }
+const selected=row=>row.candidates.find(c=>c.id===row.id)?.data;
+const changed=(row,d)=>!d||!exact(row.item,d)||+row.qty!==+row.item.qty;
+const nameKey=s=>String(s||'').trim().toLowerCase();
+const paramsFor=(r,customer)=>({qty:quantity(r.qty),index:r.index,first:r.first,customer});
+function stockText(d) {
+  const {free,held}=balances(d);
+  return [d.warehouse,d.code,d.color||'无色号',d.spec,'可售 '+free,'留货 '+held].join(' / ');
+}
+function totals() {
+  const deduct=planDeductions(), remaining=new Map(), customer=val('opf_customer');
+  let count=0, total=0;
+  rows.forEach((row,i)=>{
+    const tr=$('opf_line_'+i), d=selected(row);
+    const mismatch=changed(row,d);
+    const extra=$('opf_note_'+i);
+    extra.hidden=!mismatch;
+    extra.querySelector('label').hidden=!d;
+    extra.querySelector('input').checked=!!row.confirmed;
+    let err='',split='';
+    try {
+      const p=paramsFor(row,customer);
+      total=round(total+p.qty);
+      check(d,'请选择库存');
+      const stock=remaining.get(row.id)||d;
+      const result=deduct(row.id,stock,p,'preview-'+i);
+      remaining.set(row.id,result.next);
+      const {fromFree,fromReserve}=result.extra;
+      split=[fromFree?'可售 '+fromFree:'',fromReserve?'留货 '+fromReserve:''].filter(Boolean).join(' + ');
+      if(mismatch&&!row.confirmed) err='请核对差异';
+    } catch(e) {err=e.message;}
+    if(err) count++;
+    const info=tr.querySelector('.opf-split');
+    info.textContent=err||split;
+    tr.classList.toggle('attention',!!err);
+  });
+  $('opf_summary').textContent=rows.length+' 行，合计 '+total+' 箱'+(count?'，'+count+' 行待核对':'');
+  $('opf_btn_confirm').disabled=!rows.length||!!count||!customer||original!==val('opf_text');
+  if(rows.length&&!customer) $('opf_summary').textContent+='，请填写客户';
+}
 function render() {
   const box=$('opf_preview');
-  box.className='safe';
-  box.replaceChildren();
+  $('opf_details').hidden=!rows.length;
+  box.innerHTML='<table><thead><tr><th>编号</th><th>色号</th><th>计划数</th><th>仓库</th>'+
+    '<th>可售 / 留货</th><th>动用留货</th><th>出库数</th><th>怎么扣</th><th></th></tr></thead><tbody></tbody></table>';
+  const body=box.querySelector('tbody');
   rows.forEach((row,i)=>{
-    const it=row.item, d=row.candidates.find(c=>c.id===row.id)?.data;
-    const mismatch=!d || !exact(it,d) || +row.qty!==+it.qty;
-    const div=document.createElement('div');
-    div.className='planline'+(mismatch?' review':'');
-    div.innerHTML='<strong></strong><div class="line"><select aria-label="选择库存"></select><button class="secondary" type="button">查其他编号</button></div>'+
-      '<div class="line"><label>出库箱数 <input type="number" min="0.0001" step="0.0001"></label><select aria-label="留货来源"></select>'+
-      '<label><input type="checkbox" class="first"> 优先扣所选留货</label></div>'+
-      '<label class="manual"><input type="checkbox"> 计划不完整或有差异，我已核对编号、色号、规格、仓库和数量</label> '+
-      '<button type="button" class="secondary remove">移除此行</button>';
-    div.querySelector('strong').textContent=(i+1)+'. 计划 '+it.code+' · '+it.spec+' · 色'+(it.color||'未填')+
-      ' · '+(it.warehouse||'仓库未填')+' × '+it.qty+(it.conflict?'（仓库冲突）':'');
-    const [inv,held]=div.querySelectorAll('select');
-    inv.add(new Option('请选择库存，不自动替换',''));
-    row.candidates.forEach(c=>inv.add(new Option(label(c.data)+' · '+(c.data.spec||'')+' · '+describe(c.data),c.id)));
+    const it=row.item, d=selected(row), stock=balances(d);
+    const tr=body.insertRow();
+    tr.id='opf_line_'+i;
+    tr.innerHTML='<td><b></b><small></small></td><td class="opf-color"></td><td></td>'+
+      '<td><select aria-label="选择库存"></select><button class="lookup" type="button">换编号</button></td>'+
+      '<td></td><td><select aria-label="留货来源"></select></td>'+
+      '<td><input aria-label="出库箱数" type="number" min="0.0001" step="0.0001"></td>'+
+      '<td class="opf-split"></td><td><button class="remove" type="button">删</button></td>';
+    tr.querySelector('b').textContent=d?.code||it.code;
+    tr.querySelector('small').textContent=d?.spec||it.spec||'';
+    tr.cells[1].textContent=d?(d.color||'无色号'):(it.color||'—');
+    tr.cells[2].textContent=it.qty;
+    tr.cells[4].textContent=d?stock.free+' / '+stock.held:'—';
+    const [inv,held]=tr.querySelectorAll('select');
+    inv.add(new Option('请选择',''));
+    row.candidates.forEach(c=>inv.add(new Option(stockText(c.data),c.id)));
     inv.value=row.id;
-    inv.onchange=()=>{Object.assign(row,{id:inv.value,index:-1,first:false,confirmed:false});render();};
-    div.querySelector('button').onclick=()=>guard(async()=>{
-      const code=prompt('输入完整编号或前缀（最多显示60项）',it.code);
+    const compact=()=>{
+      for(const o of inv.options) if(o.value&&o.selected&&d) o.textContent=String(d.warehouse).toUpperCase();
+    };
+    const expand=()=>row.candidates.forEach((c,n)=>{inv.options[n+1].textContent=stockText(c.data);});
+    inv.onfocus=inv.onpointerdown=expand;
+    inv.onblur=compact;
+    if(d){inv.title=stockText(d);compact();}
+    const reset=id=>{Object.assign(row,{id,index:-1,first:false,confirmed:false});render();};
+    inv.onchange=()=>reset(inv.value);
+    tr.querySelector('.lookup').onclick=()=>guard(async()=>{
+      const code=prompt('输入编号或前缀（最多显示60项）',it.code);
       if(!code?.trim()) return;
-      row.candidates=await find(code.trim(),true);
-      Object.assign(row,{id:'',index:-1,first:false,confirmed:false});
-      render();
+      const list=await find(code.trim(),true);
+      check(list.length,'未找到该编号，已保留原选择');
+      row.candidates=list;
+      reset('');
     });
     held.add(new Option('仅可售','-1'));
-    (d?.reservedList||[]).forEach((r,j)=>{
-      if(r.qty>0) held.add(new Option('留货 #'+(j+1)+' '+(r.customer||'无客户')+' × '+r.qty+' '+String(r.at||'').slice(0,10),j));
+    const holds=d?rowsOf(d,'preview'):[];
+    holds.forEach((r,j)=>{
+      if(!r.qty) return;
+      const own=nameKey(r.customer)&&nameKey(r.customer)===nameKey(val('opf_customer'));
+      const desc=(r.customer||'无客户')+' '+r.qty+' 箱 #'+(j+1)+' '+String(r.at||'').slice(0,10);
+      if(!own) {
+        const opt=new Option(desc+'（其他客户）','other'+j);
+        opt.disabled=true;held.add(opt);return;
+      }
+      held.add(new Option('先扣留货 · '+desc,'held'+j));
+      held.add(new Option('先扣可售 · '+desc,'free'+j));
     });
-    held.value=String(row.index);
-    held.onchange=()=>{row.index=Number(held.value);row.first=false;render();};
-    const first=div.querySelector('.first');
-    first.disabled=row.index<0;
-    first.checked=row.first;
-    first.onchange=()=>{row.first=first.checked;};
-    const input=div.querySelector('[type=number]');
-    input.value=row.qty;
-    input.onchange=()=>{row.qty=input.value;row.confirmed=false;render();};
-    const manual=div.querySelector('.manual');
-    manual.hidden=!mismatch;
-    manual.firstChild.checked=!!row.confirmed;
-    manual.firstChild.onchange=()=>{row.confirmed=manual.firstChild.checked;};
-    div.querySelector('.remove').onclick=()=>{
-      if(confirm('确认只从本次出库移除 '+it.code+'？')){rows.splice(i,1);render();}
+    held.hidden=!stock.held;
+    if(!stock.held) tr.cells[5].append('—');
+    held.value=row.index<0?'-1':(row.first?'held':'free')+row.index;
+    const note=document.createElement('small');
+    tr.cells[5].append(note);
+    const showHold=()=>{
+      const r=holds[row.index];
+      note.textContent=r ? r.customer+' · '+r.qty+' 箱 #'+(row.index+1) : '';
     };
-    box.append(div);
+    showHold();
+    held.onchange=()=>{
+      row.index=Number(held.value.replace(/^(held|free)/,''));
+      row.first=held.value.startsWith('held');
+      showHold();
+      totals();
+    };
+    const extra=body.insertRow();
+    extra.id='opf_note_'+i;
+    extra.className='opf-note';
+    const cell=extra.insertCell();cell.colSpan=9;
+    cell.innerHTML='<span></span> <label><input type="checkbox"> 已核对差异，按上行出库</label>';
+    cell.querySelector('span').textContent='原计划 '+[it.code,it.spec,it.color||'未填色号',it.warehouse||'未填仓库',it.qty+' 箱'].filter(Boolean).join(' / ')+(it.conflict?'（仓库冲突）':'');
+    const confirmBox=cell.querySelector('input');
+    confirmBox.onchange=()=>{row.confirmed=confirmBox.checked;totals();};
+    const input=tr.querySelector('input');
+    input.value=row.qty;
+    input.oninput=()=>{row.qty=input.value;row.confirmed=false;totals();};
+    tr.querySelector('.remove').onclick=()=>{
+      if(confirm('只从本次出库移除 '+it.code+'？')){rows.splice(i,1);render();}
+    };
   });
+  totals();
 }
 window.opfParsePreview=()=>guard(async()=>{
   original=val('opf_text');
@@ -105,21 +180,22 @@ window.opfParsePreview=()=>guard(async()=>{
     const candidates=cache.get(item.code);
     pending.push({item,candidates,id:pick(item,candidates),qty:item.qty,index:-1,first:false});
   }
+  check(original===val('opf_text'),'计划已更改，请重新识别');
   rows=pending;
   token=newToken();
   render();
-  alert('共识别 '+rows.length+' 行，请与原单逐项核对。橙色行需人工确认。');
 });
 window.opfConfirmOut=()=>guard(async()=>{
   check(original===val('opf_text') && rows.length,'请重新识别计划');
   const customer=val('opf_customer'), pay=val('opf_pay'), account=val('opf_account');
   check(customer,'请填写客户');
+  const deduct=planDeductions();
   const lines=rows.map(row=>{
     const {id,data}=validatePlan(row), qty=quantity(row.qty);
-    const params={qty,index:row.index,first:row.first,customer};
+    const params=paramsFor(row,customer);
     return {id,expected:data,qty,delta:-qty,type:'出库',customer:[customer,pay,account].filter(Boolean).join('，'),
       source:'计划出库',apply:(d,t)=>{
-        const result=issue(d,params,t);
+        const result=deduct(id,d,params,t);
         result.extra.plan=true;
         result.extra.customerName=customer;
         if(result.extra.fromReserve) result.extra.source='计划留货出库';
@@ -132,19 +208,18 @@ window.opfConfirmOut=()=>guard(async()=>{
 });
 function buildPlanPanelHtml(){
   return "<div style='padding:14px;border-radius:12px;background:#f0fdfa;border:1px solid #99f6e4;margin-bottom:12px;'>" +
-    "<div>只自动选择完全匹配的库存。动用留货时须选择该客户的一笔留货，默认先用可售。数量不足时整单停止。</div>" +
-    "<textarea id='opf_text' rows='10' placeholder='在此粘贴出货计划全文' style='width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:13px;line-height:1.45;font-family:ui-monospace,monospace;resize:vertical;'></textarea>" +
+    "<textarea id='opf_text' rows='4' placeholder='在此粘贴出货计划全文' style='width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:13px;line-height:1.45;resize:vertical;'></textarea>" +
     "<div style='margin-top:10px;'><button type='button' id='opf_btn_parse' style='padding:8px 16px;border:none;border-radius:8px;background:#0f766e;color:#fff;cursor:pointer;font-weight:600;'>识别预览</button></div></div>" +
-    "<div style='padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:12px;'>" +
+    "<div id='opf_details' hidden><div style='padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:12px;'>" +
     "<div style='font-weight:600;margin-bottom:10px;color:#1f2937;font-size:14px;'>出库信息（可改）</div>" +
     "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center;'>" +
     "<label style='font-size:13px;'>客户 <input id='opf_customer' style='padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;min-width:140px;'></label>" +
     "<label style='font-size:13px;'>付款 <input id='opf_pay' placeholder='已付款/未付款' style='padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;width:110px;'></label>" +
     "<label style='font-size:13px;'>账户 <input id='opf_account' placeholder='公账/私账' style='padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;width:100px;'></label></div></div>" +
     "<div style='padding:14px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;margin-bottom:12px;'>" +
-    "<div style='font-weight:600;margin-bottom:8px;color:#1f2937;font-size:14px;'>明细预览</div>" +
-    "<div id='opf_preview'><div style='padding:8px;color:#888;font-size:13px;'>识别后显示</div></div></div>" +
-    "<button type='button' id='opf_btn_confirm' onclick='window.opfConfirmOut()' style='padding:10px 20px;border:none;border-radius:8px;background:#e67e22;color:#fff;cursor:pointer;font-weight:600;'>确认出库</button>";
+    "<div style='margin-bottom:8px;font-size:14px;'>默认只扣可售。使用留货时，请在「动用留货」选择本客户的留货。</div>" +
+    "<div id='opf_preview'></div></div>" +
+    "<strong id='opf_summary' role='status'></strong> <button type='button' id='opf_btn_confirm' disabled style='padding:10px 20px;border:none;border-radius:8px;background:#e67e22;color:#fff;cursor:pointer;font-weight:600;'>确认出库</button></div>";
 }
 
 function needsOutEnhance(){
@@ -168,6 +243,12 @@ function enhanceOutTab(){
     "<div id='out_result'></div></div>" +
     "<div id='outPanelPlan' style='display:none;'>" + buildPlanPanelHtml() + "</div>";
   tab.dataset.opfEnhanced = "1";
+  rows=[];original='';token='';
+  $('opf_text').oninput=()=>{if(rows.length){rows=[];render();}};
+  $('opf_customer').oninput=()=>{
+    rows.forEach(row=>{row.index=-1;row.first=false;});
+    render();
+  };
   var b1 = $("outModeSingle"), b2 = $("outModePlan");
   if(b1) b1.onclick = function(){ switchOutMode("single"); };
   if(b2) b2.onclick = function(){ switchOutMode("plan"); };

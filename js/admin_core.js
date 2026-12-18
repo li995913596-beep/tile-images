@@ -61,17 +61,25 @@ window.showTab = (name) => {
   if(name==="stats") setTimeout(()=>{ if(typeof runSalesStats==="function") runSalesStats("month"); }, 50);
 };
 
+async function searchInventory(area, raw, fields) {
+  const result=$(area+'_result');
+  result.textContent='正在查询…';
+  try { return await findInventoryDocs(raw, fields); }
+  catch(e){
+    result.textContent=e.code==='resource-exhausted'||/quota exceeded/i.test(e.message)
+      ? 'Firebase 额度不足，暂时无法查询库存。请勿重复提交。'
+      : '库存查询失败，未获得最新库存。'+e.message;
+    return null;
+  }
+}
 async function findInventoryDocs(rawKeyword, fuzzyFields = ["code"]){
   const raw = (rawKeyword || "").trim();
   if(!raw) return [];
   const keyword = raw.toLowerCase();
   const seen = new Set(); const results = [];
   function addSnap(snap){ snap.forEach(d => { if(seen.has(d.id)) return; seen.add(d.id); results.push(d); }); }
-  try {
-    for(const v of [...new Set([raw, keyword, raw.toUpperCase()])]){
-      addSnap(await getDocs(query(collection(db, "inventory"), where("code", "==", v))));
-    }
-  } catch(e){ console.error(e); }
+  const variants=[...new Set([raw, keyword, raw.toUpperCase()])];
+  addSnap(await getDocs(query(collection(db, "inventory"), where("code", "in", variants))));
   if(results.length > 0) return results;
   const snap = await getDocs(query(collection(db, "inventory"), limit(5000)));
   snap.forEach(d => {
@@ -160,7 +168,8 @@ function buildInPage(){
 
 window.searchIn = async ()=>{
   const raw = $("in_search").value.trim(); if(!raw) return alert("请输入编号");
-  const docs = await findInventoryDocs(raw, ["code"]);
+  const docs = await searchInventory('in',raw, ["code"]);
+  if(!docs) return;
   const in_result = $("in_result"); in_result.innerHTML = "";
   if(!docs.length){ in_result.innerHTML = "未找到库存"; return; }
   docs.forEach(d=>{ const i=d.data();
@@ -177,7 +186,8 @@ function buildOutPage(){
 
 window.searchOut = async ()=>{
   const raw=$("out_search").value.trim(); if(!raw) return alert("请输入编号");
-  const docs=await findInventoryDocs(raw,["code","spec","color","warehouse"]);
+  const docs=await searchInventory('out',raw,["code","spec","color","warehouse"]);
+  if(!docs) return;
   const out_result=$("out_result"); out_result.innerHTML="";
   if(!docs.length){ out_result.innerHTML="未找到库存"; return; }
   docs.forEach(d=>{ const i=d.data();
@@ -200,7 +210,8 @@ function buildReservePage(){
 }
 
 window.searchReserve=async()=>{ const raw=$("re_search").value.trim(); if(!raw) return alert("请输入编号");
-  const docs=await findInventoryDocs(raw,["code","spec","color","warehouse"]);
+  const docs=await searchInventory('re',raw,["code","spec","color","warehouse"]);
+  if(!docs) return;
   const re_result=$("re_result"); re_result.innerHTML="";
   if(!docs.length){ re_result.innerHTML="未找到库存"; return; }
   docs.forEach(d=>{ const i=d.data(); remember("reserve",d.id,i); re_result.innerHTML+=buildAdminCard(d,i,`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">客户：<input id="re_c_${d.id}" style="width:100px;padding:6px 8px;border:1px solid #ddd;border-radius:8px;">数量：<input id="re_q_${d.id}" type="number" style="width:80px;padding:6px 8px;border:1px solid #ddd;border-radius:8px;"><button onclick="reserveStock('${d.id}')" style="padding:6px 14px;border:none;border-radius:8px;background:#9b59b6;color:#fff;cursor:pointer;">留货</button></div>`); });

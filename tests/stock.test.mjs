@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {issue,shift,changeHold,reverse,balances,key} from '../js/stock_engine.js';
 import {prepare,writeBatchState} from '../js/stock_batch.js';
-import {parsePlan,pick,validatePlan} from '../js/stock_plan.js';
+import {parsePlan,pick,validatePlan,planDeductions} from '../js/stock_plan.js';
 import {workbookRows,importLine} from '../js/stock_excel.js';
 import {audit} from '../js/stock_audit.js';
 import {receipt,manifestKeys} from '../js/stock_receipts.js';
@@ -10,6 +10,27 @@ import {receipt,manifestKeys} from '../js/stock_receipts.js';
 const tile={code:'S5638',spec:'600x600',color:'B6',warehouse:'1',stock:5,
   reservedList:[{customer:'甲',qty:8,at:'2026-01-01'},{customer:'乙',qty:10,at:'2026-02-01'}]};
 const id=key(tile);
+test('同一编号分行发货时客户留货不串行，不能重复扣已用尽的那笔',()=>{
+  const next=planDeductions();
+  const first=next(id,tile,{index:0,customer:'甲',qty:8,first:true},'a');
+  assert.throws(()=>next(id,first.next,{index:0,customer:'乙',qty:1,first:true},'b'),/用完/);
+  assert.throws(()=>next(id,first.next,{index:1,customer:'甲',qty:1,first:true},'b'),/客户/);
+  const second=next(id,first.next,{index:1,customer:'乙',qty:12,first:true},'b');
+  assert.equal(second.extra.fromReserve,10);
+  assert.equal(second.extra.fromFree,2);
+  assert.deepEqual(balances(second.next),{free:3,held:0,total:3});
+});
+test('计划出库默认仅可售，先可售和先留货的扣减数与预览一致',()=>{
+  const run=opts=>planDeductions()(id,tile,{index:-1,customer:'甲',qty:6,...opts},'line');
+  assert.throws(()=>run({}),/不足/);
+  assert.equal(run({index:0,first:false}).extra.fromReserve,1);
+  assert.equal(run({index:0,first:true}).extra.fromReserve,6);
+});
+test('中缅双语计划按原仓库与色号匹配',()=>{
+  const p=parsePlan('客户:甲，已付款，公账\n1.ကုဒ်နိပတ်/编号：S5638\nအလျားအနံ/规格：600x600\nအရောင်ကုဒ်色号：B6\nအရေအတွက်/数量：5\nဂိုဒေါင်/仓库：1');
+  assert.deepEqual([p.customer,p.pay,p.account,p.items[0].qty],['甲','已付款','公账',5]);
+  assert.equal(pick(p.items[0],[{id,data:tile},{id:'other',data:{...tile,warehouse:'k39'}}]),id);
+});
 const fixture=()=>({inventory:{[id]:tile},logs:{},in_transit:{}});
 async function commit(db,b,undo) {
   const staging=structuredClone(db);
