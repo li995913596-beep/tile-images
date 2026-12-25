@@ -1,86 +1,44 @@
-/**
- * 后台一键更新业务员查询。只读库存，只写一份快照，不改主库存，不用 Token。
- */
-import { db } from "./firebase.js";
-import { collection, doc, getDocs, limit, query, setDoc, startAfter } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import {auth} from './firebase.js';
+import {publish} from './sales_publish.js?v=20261225a';
 
-function pad(n){ return String(n).padStart(2, "0"); }
-function nowText(){
-  var d = new Date();
-  return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
-}
-function reservedQty(list){
-  if(!Array.isArray(list)) return 0;
-  return list.reduce(function(s, r){ return s + Number((r && r.qty) || 0); }, 0);
-}
-
-async function loadInventory(){
-  var out = [];
-  var last = null;
-  for(var i = 0; i < 30; i++){
-    var q = last
-      ? query(collection(db, "inventory"), limit(300), startAfter(last))
-      : query(collection(db, "inventory"), limit(300));
-    var snap = await getDocs(q);
-    if(snap.empty) break;
-    snap.forEach(function(d){ out.push(d.data() || {}); });
-    last = snap.docs[snap.docs.length - 1];
-    if(snap.size < 300) break;
+const btn=document.getElementById('btnSalesSnapshot');
+const state=document.getElementById('salesPublishStatus');
+const show=message=>{ state.textContent=message; };
+let saved;
+async function checkPublished() {
+  const r=await fetch('/api/sales',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  if(!r.ok) throw Error('员工页面暂不可用');
+  const data=await r.json();
+  if (!data.version || !data.count || data.count!==data.items?.length) throw Error('未查到有效版本');
+  const message='业务员页面 '+data.updatedAt+'（北京时间） · '+data.count+' 条';
+  if (saved && saved.version!==data.version && Date.parse(data.version)<Date.parse(saved.version)) {
+    show('已保存 '+saved.updatedAt+'，尚未发布。'+message+'。约 2 分钟后点“核对发布”，不用重新更新。');
+  } else if(saved && saved.version===data.version && data.count!==saved.count){
+    show('发布条数不符，请勿使用。');
+  } else {
+    show('已核实 · '+message);
+    saved=null;
   }
-  return out;
 }
-
-async function updateSalesSnapshot(){
-  if(!confirm("用现在的库存更新业务员查询？不会改主库存。")) return;
-  var btn = document.getElementById("btnSalesSnapshot");
-  if(btn){ btn.disabled = true; btn.textContent = "更新中…"; }
+async function act(update) {
+  if (btn.disabled || !auth.currentUser) return;
+  if (location.hostname==='kysonlovee.xyz') {
+    show('请从 https://kysonlovee.site/admin.html 更新业务员查询。');
+    return;
+  }
+  if(update && !confirm('读取一次库存，更新国内业务员查询？只保存查询快照，不改库存。')) return;
+  btn.disabled=true;
   try {
-    var rows = await loadInventory();
-    var items = rows.map(function(i){
-      var stock = Number(i.stock || 0);
-      var list = Array.isArray(i.reservedList) ? i.reservedList : [];
-      var reserved = reservedQty(list);
-      var detail = list.filter(function(r){ return r && (r.customer || r.qty); }).map(function(r){
-        return (r.customer || "未填客户") + "(" + Number(r.qty || 0) + ")";
-      }).join("、");
-      return {
-        code: i.code || "",
-        spec: i.spec || "",
-        color: i.color || "",
-        warehouse: i.warehouse || "",
-        stock: stock,
-        reserved: reserved,
-        reserveDetail: detail,
-        piecesPerBox: Number(i.piecesPerBox || 0),
-        boxWeight: Number(i.boxWeight || 0),
-        packaging: i.packaging || ""
-      };
-    }).filter(function(i){ return i.code && (i.stock > 0 || i.reserved > 0); });
-    items.sort(function(a, b){ return String(a.code).localeCompare(String(b.code), "zh-CN"); });
-    var updatedAt = nowText();
-    await setDoc(doc(db, "salesSnapshot", "current"), { updatedAt: updatedAt, count: items.length, items: items });
-    alert("已更新业务员查询 " + items.length + " 条，时间 " + updatedAt + "。主库存没动。让业务员关掉旧页面再打开原来的链接。");
-  } catch(e){
-    console.error(e);
-    alert("更新失败：" + (e.message || e));
-  } finally {
-    if(btn){ btn.disabled = false; btn.textContent = "更新业务员查询"; }
-  }
+    if(update) {
+      show('正在检查上次版本…');
+      saved=await publish(await auth.currentUser.getIdToken(),show);
+    }
+    show((saved?'已保存 '+saved.updatedAt+'。':'')+'正在核对业务员页面…');
+    await checkPublished();
+  } catch(e) {
+    show((saved?'已保存 '+saved.updatedAt+'，员工页尚未核实。':'未确认发布。')+
+      (e.name==='SyntaxError'?'数据格式异常':e.message)+'。请先点“核对发布”，不要反复更新。');
+  } finally {btn.disabled=false;}
 }
-
-function boot(){
-  var nav = document.querySelector(".nav-card");
-  if(!nav || nav.querySelector("#btnSalesSnapshot")) return;
-  var btn = document.createElement("button");
-  btn.type = "button";
-  btn.id = "btnSalesSnapshot";
-  btn.textContent = "更新业务员查询";
-  btn.onclick = updateSalesSnapshot;
-  var logout = nav.querySelector("#btnLogout");
-  if(logout) nav.insertBefore(btn, logout);
-  else nav.appendChild(btn);
-}
-if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
-else boot();
-setInterval(boot, 1500);
-console.log("sales_snapshot.js ready v20261113c");
+btn.onclick=()=>act(true);
+document.getElementById('checkSales').onclick=()=>act(false);

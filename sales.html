@@ -15,13 +15,51 @@
       <button type="button" id="btnSearch"><span>查询</span></button>
     </div>
   </div>
-  <div id="sub" style="font-size:12px;color:#94a3b8;margin:-4px 2px 10px;">库存时间 <span id="when">—</span> · 只查询，不是实时库存</div>
+  <div id="sub" style="font-size:12px;color:#94a3b8;margin:-4px 2px 10px;"><span id="when" role="status">正在核对库存时间…</span>　<button type="button" id="reloadSales">更新页面</button></div>
   <div id="result"></div>
 </div>
 <div id="imgModal" class="modal"><img id="modalImg"></div>
-<script src="js/sales_data.js?v=202612161415"></script>
 <script>
-document.getElementById("when").textContent = window.SALES_UPDATED_AT || "—";
+let DATA=[], checkedAt=0, loading=false, currentVersion=0, searched=false;
+const statusText=document.getElementById("when");
+const refreshButton=document.getElementById("reloadSales");
+async function refreshSales(){
+  if (loading) return;
+  loading=true;
+  refreshButton.disabled=true;
+  document.getElementById('btnSearch').disabled=true;
+  try {
+    const r=await fetch('/api/sales',{cache:'no-store', signal:AbortSignal.timeout(14000)});
+    if(!r.ok) throw Error();
+    const snap=await r.json();
+    const version=Date.parse(snap.version);
+    if(!snap.updatedAt||!version||version<currentVersion||!Array.isArray(snap.items)||!snap.count||snap.items.length!==snap.count) throw Error();
+    DATA=snap.items;
+    currentVersion=version;
+    checkedAt=Date.now();
+    const stale=checkedAt-version>86400000;
+    statusText.style.color=stale?'#a43a10':'#486173';
+    statusText.textContent='库存时间 '+snap.updatedAt+'（北京时间） · '+snap.count+' 条 · '+(stale?'已超 24 小时，请联系仓库更新':'按后台发布更新');
+    if(searched) run();
+  } catch {
+    DATA=[];
+    document.getElementById('result').replaceChildren();
+    statusText.style.color='#a43a10';
+    statusText.textContent='未能核实库存时间，请点更新页面重试';
+  } finally {
+    loading=false;
+    refreshButton.disabled=false;
+    document.getElementById('btnSearch').disabled=!DATA.length;
+  }
+}
+if(location.hostname==='kysonlovee.xyz') location.replace('https://kysonlovee.site/sales.html');
+else {
+  refreshButton.onclick=refreshSales;
+  const recheck=()=>{if(!document.hidden&&Date.now()-checkedAt>90000) refreshSales();};
+  window.addEventListener('pageshow',recheck);
+  document.addEventListener('visibilitychange',recheck);
+  refreshSales();
+}
 function esc(s){return String(s==null?"":s).replace(/[&<>]/g,function(c){return {"&":"&","<":"<",">":">"}[c];});}
 function normalizeSpec(s){
   s=String(s==null?"":s).trim();
@@ -44,7 +82,7 @@ function render(list){
   if(desktop){
     var html='<div class="result-table"><div class="result-header"><div>图片</div><div>编号</div><div>规格</div><div>色号</div><div>库存</div><div>留货</div><div>仓库</div></div>';
     list.forEach(function(item){
-      var imageUrl=location.origin+"/images/"+encodeURIComponent(item.code||"")+".jpg";
+      var imageUrl=location.origin+"/images/"+encodeURIComponent(item.code||"").replaceAll("'","%27")+".jpg";
       var stockColor=item.stock>10?"#2ecc71":item.stock>0?"#f39c12":"#e74c3c";
       var pack=packLine(item);
       var reserveHtml=item.reserved>0?(item.reserved+(item.reserveDetail?"<br><span style=\"font-size:12px;color:#c0392b;\">"+esc(item.reserveDetail)+"</span>":"")):"0";
@@ -58,7 +96,7 @@ function render(list){
   }
   var mobile="";
   list.forEach(function(item){
-    var imageUrl=location.origin+"/images/"+encodeURIComponent(item.code||"")+".jpg";
+    var imageUrl=location.origin+"/images/"+encodeURIComponent(item.code||"").replaceAll("'","%27")+".jpg";
     var stockColor=item.stock>10?"#2ecc71":item.stock>0?"#f39c12":"#e74c3c";
     var pack=packLine(item);
     var reserveHtml='<span style="font-size:11px;padding:3px 8px;border-radius:999px;background:#e5e7eb;color:#666;">留货 0</span>';
@@ -77,6 +115,7 @@ function render(list){
   resultDiv.innerHTML=mobile;
 }
 function run(){
+  searched=true;
   var raw=document.getElementById("searchInput").value.trim();
   var k=raw.toLowerCase();
   var spec=normalizeSpec(raw).toLowerCase();
