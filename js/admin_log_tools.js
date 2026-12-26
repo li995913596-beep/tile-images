@@ -1,3 +1,5 @@
+import {logReader,filterLogs} from './log_history.js?v=20261226a';
+import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
 import {remember} from './stock_store.js';
 import {comparison,impact,order} from './stock_audit.js';
 /**
@@ -6,7 +8,7 @@ import {comparison,impact,order} from './stock_audit.js';
  */
 import { db, auth } from "./firebase.js";
 import {
-  collection, doc, getDocs, getDoc, updateDoc, deleteDoc, addDoc, setDoc,
+  collection, doc, getDocsFromServer, getDocs, getDoc, updateDoc, deleteDoc, addDoc, setDoc,
   serverTimestamp, query, orderBy, where, limit, startAfter
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
@@ -24,6 +26,7 @@ function esc(s){
   var amp = String.fromCharCode(38);
   t = t.split(amp).join(amp + "amp;");
   t = t.split('"').join(amp + "quot;");
+  t = t.split("'").join(amp + "#39;");
   t = t.split("<").join(amp + "lt;");
   t = t.split(">").join(amp + "gt;");
   return t;
@@ -61,7 +64,7 @@ function renderLogPage(){
   var slice = logCache.slice(start, start + LOG_PAGE);
   tbody.innerHTML = "";
   if(!slice.length){
-    tbody.innerHTML = "<tr><td colspan='10' style='padding:16px;text-align:center;color:#888;'>暂无日志</td></tr>";
+    tbody.innerHTML = "<tr><td colspan='10' style='padding:16px;text-align:center;color:#888;'>"+(currentLogs&&!currentLogs.done?"已加载部分没有匹配项，可继续加载":currentLogs?.rows.length?"没有匹配项，请核对筛选条件":"暂无日志")+"</td></tr>";
   } else {
     slice.forEach(function(row){
       var l = row.data;
@@ -74,13 +77,13 @@ function renderLogPage(){
       tbody.innerHTML += "<tr style='border-bottom:1px solid #eef2f6;" + (l.undone ? "opacity:0.55;" : "") + "'>" +
         "<td style='padding:8px 10px;font-size:12px;'>" + esc(time) + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.type || "") + "</td>" +
-        "<td style='padding:8px 10px;'>" + esc(l.code || "") + "</td>" +
+        "<td style='padding:8px 10px;'>" + esc(l.code ?? "") + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.spec || "") + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.color || "") + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.qty) + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.warehouse || "") + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.customer || "") + "</td>" +
-      "<td style='padding:8px;font-size:12px;min-width:200px;'>"+esc(comparison(l))+"<br>"+esc(l.source||"")+"</td>"+
+      "<td style='padding:8px;font-size:12px;min-width:200px;'>"+esc(comparison(l))+"<br>"+esc([l.source,l.containerNo && !String(l.customer||"").includes(l.containerNo)?l.containerNo:""].filter(Boolean).join(" · "))+"</td>"+
         "<td style='padding:8px 10px;'>" + btn + "</td></tr>";
     });
   }
@@ -95,75 +98,128 @@ function renderLogPage(){
   if(next) next.disabled = logPage >= pages;
 }
 
-var logAll = [];
-function applyLogFilter(){
-  var kw = (($("logSearch") && $("logSearch").value) || "").trim().toLowerCase();
-  var typ = (($("logType") && $("logType").value) || "").trim();
-  logCache = logAll.filter(function(row){
-    var l = row.data || {};
-    if(typ && String(l.type || "") !== typ) return false;
-    if(!kw) return true;
-    var blob = [l.type, l.code, l.spec, l.color, l.warehouse, l.customer, l.source]
-      .map(function(x){ return String(x || "").toLowerCase(); }).join(" ");
-    return blob.indexOf(kw) >= 0;
-  });
-  logPage = 1;
-  renderLogPage();
-}
-
-let cursor=null;
-async function loadLogsPaged(older=false){
-  var tbody = $("logTable");
-  if(tbody) tbody.innerHTML = "<tr><td colspan='10' style='padding:12px;color:#666;'>加载中…</td></tr>";
-  try {
-    const constraints=[orderBy('timestamp','desc')];
-    if(older && cursor) constraints.push(startAfter(cursor));
-    var snap=await getDocs(query(collection(db,"logs"),...constraints,limit(250)));
-    if(!older) logAll=[];
-    cursor=snap.docs.at(-1);
-    if($("logMore")) $("logMore").disabled=snap.size<250;
-    snap.forEach(function(d){ logAll.push({ id: d.id, data: d.data() }); });
-    applyLogFilter();
-  } catch(e){
-    console.error(e);
-    if(tbody) tbody.innerHTML = "<tr><td colspan='10' style='padding:12px;color:#b91c1c;'>加载失败</td></tr>";
+const historyReader=logReader(async (codes,cursor,size)=>{
+  const constraints=[codes ? where('code','in',codes) : orderBy('timestamp','desc')];
+  if(cursor) constraints.push(startAfter(cursor));
+  const result=await getDocsFromServer(query(collection(db,'logs'),...constraints,limit(size)));
+  return result.docs;
+});
+let currentLogs=null, logBusy=false, logGeneration=0, logsDirty=false;
+function resetLogs(){
+  historyReader.clear();
+  logsDirty=false; currentLogs=null; logCache=[]; logBusy=false; logGeneration++;
+  if($('logStatus')) {
+    $('logTable').replaceChildren();
+    $('logStatus').textContent='请重新查询';
+    $('logCode').value=''; $('logSearch').value=''; $('logType').value='';
+    updateControls();
+    renderLogPage();
   }
 }
-window.reloadLogsPaged = loadLogsPaged;
+window.addEventListener('admin-ready',resetLogs);
+onAuthStateChanged(auth,user=>{if(!user) resetLogs();});
+window.addEventListener('inventory-changed',()=>{
+  logsDirty=true;
+  historyReader.clear(); logGeneration++; logBusy=false;
+  if($('logStatus')){
+    $('logStatus').textContent='库存已变动，请刷新当前日志';
+    updateControls();
+  }
+});
+function updateControls(){
+  for(const id of ['logCode','logFind','logRecent','logReload','logSearch','logType']){
+    $(id).disabled=logBusy;
+  }
+  $('logMore').disabled=logBusy||logsDirty||!currentLogs||currentLogs.done;
+  $('logMore').hidden=!currentLogs||currentLogs.done;
+  $('logMore').textContent=currentLogs?.code?'继续查此编号':'加载更早记录';
+  $('logExport').disabled=logBusy||logsDirty||!logCache.length;
+}
+function applyLogFilter(resetPage=true){
+  logCache=filterLogs(currentLogs?.rows||[], $('logSearch').value,$('logType').value);
+  if(resetPage) logPage=1;
+  renderLogPage();
+  updateControls();
+}
+async function showLogs(code,options={}){
+  if(logBusy||!auth.currentUser) return;
+  const ticket=logGeneration;
+  const status=$('logStatus');
+  logBusy=true;
+  updateControls();
+  status.textContent='正在查询…';
+  try{
+    const result=await historyReader.load(code,options);
+    if(!result||ticket!==logGeneration) return;
+    if(currentLogs?.code!==result.code){
+      $('logSearch').value=''; $('logType').value='';
+    }
+    logsDirty=false;
+    currentLogs=result;
+    $('logCode').value=result.code;
+    const label=result.code ? '编号 '+result.code : '最近日志';
+    const scope=result.done?'已查完':(result.code?'尚未查完，当前仅按已加载记录排序':'可加载更早记录');
+    status.textContent=label+' · 已加载 '+result.rows.length+' 条 · '+scope+' · '+new Date(result.loadedAt).toLocaleTimeString();
+    applyLogFilter();
+  }catch(e){
+    if(ticket!==logGeneration)return;
+    if(!options.more) currentLogs=null;
+    applyLogFilter();
+    status.textContent=(e.code==='resource-exhausted'?'Firebase 额度不足，暂停查询':'查询失败，请稍后再试')+
+      (options.more?'，仅保留已加载的记录':'，没有取得日志');
+    if(!options.more) $('logTable').replaceChildren();
+  }finally{
+    if(ticket===logGeneration){logBusy=false;updateControls();}
+  }
+}
+window.reloadLogsPaged=()=>showLogs(currentLogs?.code||'',{refresh:true});
 
 function enhanceLogPage(){
-  var tab = $("tab_log");
-  if(!tab) return;
-  if(tab.dataset.logTools === "1" && $("logPageInfo")) return loadLogsPaged();
-  tab.innerHTML =
-    "<h3 style='margin:0 0 12px;'>日志</h3>" +
-    "<div style='display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px;'>" +
-    "<button type='button' onclick='downloadLogs()' style='padding:7px 14px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;'>下载CSV</button>" +
-    "<button type='button' id='logMore'>加载更早记录</button><button type='button' id='logReload' style='padding:7px 14px;border:none;border-radius:8px;background:#2f7dd1;color:#fff;cursor:pointer;'>刷新</button>" +
-    "<input id='logSearch' placeholder='搜索编号/客户/仓库' style='flex:1;min-width:140px;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;'>" +
-    "<select id='logType' style='padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;'><option value=''>全部类型</option><option value='入库'>入库</option><option value='出库'>出库</option><option value='留货'>留货</option><option value='取消留货'>取消留货</option><option value='撤销'>撤销</option><option>调入</option><option>调出</option><option>修改留货</option><option>盘点</option></select>" +
-    "<span style='font-size:12px;color:#64748b;'>每批 250 条，搜索范围为已加载记录。可撤销出库/入库/留货。每页 " + LOG_PAGE + " 条。</span></div>" +
-    "<div style='overflow-x:auto;'><table style='width:100%;border-collapse:collapse;min-width:720px;'>" +
-    "<thead><tr style='background:#f1f5f9;text-align:left;'>" +
-    "<th style='padding:8px 10px;'>时间</th><th style='padding:8px 10px;'>类型</th><th style='padding:8px 10px;'>编号</th>" +
-    "<th style='padding:8px 10px;'>规格</th><th style='padding:8px 10px;'>色号</th><th style='padding:8px 10px;'>数量</th>" +
-    "<th style='padding:8px 10px;'>仓库</th><th style='padding:8px 10px;'>客户</th><th>变动前后</th><th style='padding:8px 10px;'>操作</th>" +
-    "</tr></thead><tbody id='logTable'></tbody></table></div>" +
-    "<div style='display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:12px;'>" +
-    "<button type='button' id='logPrev' style='padding:6px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;'>上一页</button>" +
-    "<span id='logPageInfo' style='font-size:13px;color:#475569;'></span>" +
-    "<button type='button' id='logNext' style='padding:6px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;'>下一页</button></div>";
-  tab.dataset.logTools = "1";
-  $("logMore").onclick=async function(){this.disabled=true;await loadLogsPaged(true);};
-  $("logReload").onclick = function(){ loadLogsPaged(); };
-  $("logPrev").onclick = function(){ logPage--; renderLogPage(); };
-  $("logNext").onclick = function(){ logPage++; renderLogPage(); };
-  if($("logSearch")){
-    $("logSearch").addEventListener("keydown", function(e){ if(e.key === "Enter") applyLogFilter(); });
-    $("logSearch").addEventListener("input", function(){ applyLogFilter(); });
+  const tab=$('tab_log');
+  if(!tab||tab.style.display==='none'||!auth.currentUser) return;
+  if($('logStatus')){
+    if(logsDirty) return window.reloadLogsPaged();
+    return;
   }
-  if($("logType")) $("logType").onchange = function(){ applyLogFilter(); };
-  loadLogsPaged();
+  tab.innerHTML=`
+    <h3 style="margin:0 0 12px">日志</h3>
+    <form id="logForm" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      <input id="logCode" aria-label="完整编号" placeholder="完整编号，如 NB3600" autocomplete="off" style="flex:1;min-width:150px">
+      <button type="submit" id="logFind">查全部历史</button>
+      <button type="button" id="logRecent">最近日志</button>
+      <button type="button" id="logReload">刷新</button>
+    </form>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0">
+      <span id="logStatus" role="status" style="font-size:14px;color:#185984"></span>
+      <button id="logMore" type="button" hidden>继续加载</button>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
+      <input id="logSearch" placeholder="筛选已加载的编号、色号、仓库、客户、柜号" style="flex:1;min-width:200px">
+      <select id="logType" aria-label="操作类型" style="padding:7px;border:1px solid #d1d5db;border-radius:8px">
+      <option value="">全部类型</option><option>入库</option><option>出库</option><option>留货</option><option>取消留货</option><option>撤销</option><option>调入</option><option>调出</option><option>修改留货</option><option>盘点</option></select>
+      <button type="button" id="logExport">导出当前结果</button>
+    </div>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:780px">
+      <thead><tr style="background:#f1f5f9;text-align:left">${['时间','类型','编号','规格','色号','数量','仓库','客户','变动前后 / 来源','操作'].map(x=>'<th style="padding:8px">'+x+'</th>').join('')}</tr></thead>
+      <tbody id="logTable"></tbody></table></div>
+    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0">
+      <button id="logPrev" type="button">上一页</button><span id="logPageInfo"></span><button id="logNext" type="button">下一页</button>
+    </div>
+    <div id="logOther" style="display:flex;flex-wrap:wrap;gap:8px"><button type="button" onclick="downloadLogs()">导出全部日志 CSV</button></div>`;
+  $('logForm').onsubmit=e=>{
+    e.preventDefault();
+    const code=$('logCode').value.trim();
+    if(!code){$('logCode').focus();return;}
+    showLogs(code);
+  };
+  $('logRecent').onclick=()=>showLogs('');
+  $('logMore').onclick=()=>showLogs(currentLogs.code,{more:true});
+  $('logReload').onclick=()=>window.reloadLogsPaged();
+  $('logExport').onclick=()=>window.downloadLogs(true);
+  $('logPrev').onclick=()=>{ logPage--;renderLogPage(); };
+  $('logNext').onclick=()=>{ logPage++;renderLogPage(); };
+  $('logSearch').oninput=$('logType').onchange=()=>applyLogFilter();
+  showLogs('');
 }
 
 function renderResPage(){
@@ -293,7 +349,7 @@ function boot(){
   hookShowTab();
 
   window.checkReserveShips = async function(){
-    if(!confirm("检查所有留货出库，看可售有没有被多扣？只读日志，不改库存。")) return;
+    if(!confirm("检查留货出库会读取全部日志，消耗较多 Firebase 额度。继续检查？")) return;
     var logs = [];
     var last = null;
     while(true){
@@ -341,15 +397,20 @@ function boot(){
     btn.textContent = "检查留货出库";
     btn.style.marginLeft = "8px";
     btn.onclick = function(){ window.checkReserveShips().catch(function(e){ alert("检查失败：" + (e.message || e)); }); };
-    var dl = box.querySelector("button");
+    var dl = box.querySelector("#logOther button");
+    if(!dl) return;
     if(dl && dl.parentNode) dl.parentNode.insertBefore(btn, dl.nextSibling);
     else box.insertBefore(btn, box.firstChild);
   }
   setInterval(addCheckButton, 1000);
-  window.downloadLogs = async function(){
+  window.downloadLogs = async function(currentOnly=false){
     try {
-      alert("正在导出全部日志，并计算出库后剩余…");
+      if(currentOnly && !logCache.length) return alert("当前没有可导出的记录");
+      if(!currentOnly && !confirm("这会读取全部日志和库存，消耗较多 Firebase 额度。只需查询结果请取消并点「导出当前结果」。继续全量导出？")) return;
       var logs = [];
+      if(currentOnly){
+        logs=logCache.map(row=>({...row,after:row.data.after?.free}));
+      }else{
       var last = null;
       while(logs.length < 20000){
         var q = last
@@ -390,6 +451,7 @@ function boot(){
           running=l.before ? l.before.free : delta && running!==null ? Number((running-delta.free).toFixed(4)) : null;
         });
       });
+      }
       var rows = [["时间","类型","编号","规格","色号","数量","扣可售","扣留货","操作后可售","仓库","客户","来源","柜号","变动前后","已撤销"]];
       logs.sort(function(a, b){ return order(b,a); });
       logs.forEach(function(row){
@@ -397,7 +459,7 @@ function boot(){
         var time = "";
         try { time = l.timestamp && l.timestamp.toDate ? l.timestamp.toDate().toLocaleString() : ""; } catch(e){}
         rows.push([
-          time, l.type || "", l.code || "", l.spec || "", l.color || "",
+          time, l.type || "", l.code ?? "", l.spec || "", l.color || "",
           l.qty == null ? "" : l.qty,
           l.fromFree == null ? "" : l.fromFree,
           l.fromReserve == null ? "" : l.fromReserve,
@@ -408,14 +470,16 @@ function boot(){
       var csv = rows.map(function(r){
         return r.map(function(c){
           var s = String(c == null ? "" : c);
-          if(/[",\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+          if(typeof c==="string" && /^\s*[=+@-]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s="'"+s;
+          if(/[",\r\n]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
           return s;
         }).join(",");
       }).join("\n");
       var a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
-      a.download = "logs.csv";
+      a.download = currentOnly?"已加载日志.csv":"logs.csv";
       a.click();
+      if(currentOnly) return alert("已导出已加载的筛选结果 "+logs.length+" 条。旧日志没有可售快照时留空。"+(currentLogs.done?"":"历史尚未查完。"));
       alert("已导出 " + (rows.length - 1) + " 行。操作后可售只按实际扣的可售计算，留货出库不再重复减可售。");
     } catch(e){
       console.error(e);
