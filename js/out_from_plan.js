@@ -208,7 +208,7 @@ window.opfConfirmOut=()=>guard(async()=>{
 });
 function buildPlanPanelHtml(){
   return "<div style='padding:14px;border-radius:12px;background:#f0fdfa;border:1px solid #99f6e4;margin-bottom:12px;'>" +
-    "<textarea id='opf_text' rows='4' placeholder='在此粘贴出货计划全文' style='width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:13px;line-height:1.45;resize:vertical;'></textarea>" +
+    "<textarea id='opf_text' rows='4' placeholder='直接粘贴业务员在微信群发的出货计划' style='width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d1d5db;border-radius:10px;font-size:13px;line-height:1.45;resize:vertical;'></textarea>" +
     "<div style='margin-top:10px;'><button type='button' id='opf_btn_parse' style='padding:8px 16px;border:none;border-radius:8px;background:#0f766e;color:#fff;cursor:pointer;font-weight:600;'>识别预览</button></div></div>" +
     "<div id='opf_details' hidden><div style='padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #e2e8f0;margin-bottom:12px;'>" +
     "<div style='font-weight:600;margin-bottom:10px;color:#1f2937;font-size:14px;'>出库信息（可改）</div>" +
@@ -244,6 +244,7 @@ function enhanceOutTab(){
     "<div id='outPanelPlan' style='display:none;'>" + buildPlanPanelHtml() + "</div>";
   tab.dataset.opfEnhanced = "1";
   rows=[];original='';token='';
+  $('opf_text').onpaste=()=>setTimeout(()=>{if(val('opf_text'))window.opfParsePreview()},0);
   $('opf_text').oninput=()=>{if(rows.length){rows=[];render();}};
   $('opf_customer').oninput=()=>{
     rows.forEach(row=>{row.index=-1;row.first=false;});
@@ -252,6 +253,9 @@ function enhanceOutTab(){
   var b1 = $("outModeSingle"), b2 = $("outModePlan");
   if(b1) b1.onclick = function(){ switchOutMode("single"); };
   if(b2) b2.onclick = function(){ switchOutMode("plan"); };
+  b2.textContent="微信计划出库";
+  b2.parentElement.prepend(b2);
+  switchOutMode("plan");
   var bp = $("opf_btn_parse"); if(bp) bp.onclick = function(){ window.opfParsePreview(); };
   var bc = $("opf_btn_confirm"); if(bc) bc.onclick = function(){ window.opfConfirmOut(); };
   var searchInput = $("out_search");

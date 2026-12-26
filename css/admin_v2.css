@@ -1,0 +1,84 @@
+:root{--ink:#162e36;--muted:#61747b;--line:#dfe8e6;--green:#047966;--side:216px}
+body{background:#f4f7f7;color:var(--ink);font:14px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+body>.container{width:100%;max-width:none;margin:0;padding:0}
+#loginSection{width:min(390px,92vw);margin:14vh auto;padding:32px}
+#loginSection b,.vScroll b{color:var(--green)}
+#loginSection input,#btnLogin{display:block;width:100%;margin:12px 0;padding:12px}
+#adminSection{padding:0 3vw 45px;margin-left:var(--side);max-width:1700px}
+#adminSection .card,#loginSection,.vGrid>*{border:1px solid var(--line);background:white;border-radius:15px;box-shadow:0 2px 4px #102f3204}
+#adminSection .card{padding:22px;margin:0;overflow-x:auto}
+.vIcon{display:inline-block;width:19px;height:19px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none;vertical-align:middle;flex-shrink:0}
+#vSidebar{position:fixed;inset:0 auto 0 0;display:flex;flex-flow:column nowrap;gap:0;padding:22px 13px 10px;background:#102f32;color:white;width:var(--side);height:100dvh;border-radius:0;margin:0;z-index:501;text-align:left;box-shadow:none}
+.brand{display:flex;align-items:center;gap:10px;padding:0 10px 20px}
+.brand svg{width:34px}
+.brand strong{display:block;letter-spacing:2px;font-size:19px}
+.brand small{color:#aec7c4;font-size:12px}
+nav{overflow:auto;scrollbar-width:thin;flex:1;scrollbar-color:#345256 transparent}
+#vSidebar nav small{display:block;margin:22px 14px 6px;color:#90b3af;font-size:11px;letter-spacing:2px}
+#vSidebar button{width:100%;display:flex;align-items:center;gap:12px;color:#c5d8d6;font-size:14px;font-weight:500;padding:10px 14px;margin:2px 0;background:transparent;border:none;border-radius:9px;box-shadow:none;cursor:pointer}
+#vSidebar button.active{background:#087c6d;color:white}
+#vSidebar button:hover{background:#25605a;color:#fff}
+#vSidebar #btnLogout{border-top:1px solid #ffffff21;border-radius:0;margin-top:10px}
+#vBar{display:flex;align-items:center;justify-content:flex-start;gap:20px;background:#fff;border-bottom:1px solid var(--line);height:70px;margin:0 -3vw;padding:0 3vw;position:static;font-size:13px;color:var(--muted);font-weight:400}
+#vBar a{color:var(--green);text-decoration:none;white-space:nowrap}
+#vFind{display:flex;align-items:center;gap:6px;background:#f4f7f7;border-radius:10px;padding:0 12px;width:min(400px,50%);margin-right:auto}
+#vFind input{width:100%;border:none;background:transparent;color:var(--ink);margin:0;box-shadow:none}
+#vFind kbd{white-space:nowrap;background:white;padding:0 4px;border-radius:4px;border:1px solid var(--line)}
+.vHeading,.vLine,.vModes{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.vHeading{justify-content:space-between;margin:24px 0 18px}
+#vTitle{font-size:25px;margin:0}
+#dailyStatus{font-size:12px;color:var(--muted);margin:0;cursor:pointer}
+.vLine{margin:10px 0 16px}
+.vLine span,#vActivity,p,summary{color:var(--muted)}
+.vLine strong{font-size:16px;margin-right:auto}
+.vGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-bottom:26px}
+.vGrid>div{padding:20px;color:var(--muted)}
+.vGrid b{display:block;font-size:clamp(20px,2vw,30px);margin-top:12px;color:var(--ink);overflow-wrap:anywhere}
+.vGrid .vIcon{color:#087c6d;background:#e6f7f1;border-radius:10px;padding:8px;width:36px;height:36px;margin-right:10px}
+.vGrid>:nth-child(2) svg{color:#326ab1;background:#edf4ff}
+.vGrid>:nth-child(3) svg{color:#aa601c;background:#fef3df}
+.vGrid>:nth-child(4) svg{color:#7353a4;background:#f2edfc}
+#adminSection .vShort button{padding:16px;display:flex;align-items:center;justify-content:flex-start;background:white;border:1px solid var(--line);color:var(--ink);font-size:15px;margin:0}
+#adminSection .vShort button:hover{border-color:var(--green)}
+#adminSection :is(input,select,textarea),#loginSection input{min-width:0;max-width:100%;border:1px solid #d5e1de;border-radius:8px;padding:9px 11px;font:inherit;color:var(--ink);background:white}
+#adminSection button,#btnLogin,dialog.safe button{background:var(--green);color:white;font:inherit;font-weight:600;padding:9px 15px;border:none;border-radius:9px;cursor:pointer;box-shadow:none}
+#adminSection button:disabled{opacity:.55;cursor:default}
+#adminSection :is(button,input,textarea,select):focus-visible{outline:2px solid #56bfa9;outline-offset:2px}
+#adminSection .vModes button:not(.active),#adminSection #truckMore,dialog.safe button.secondary{background:#edf3f2;color:var(--ink)}
+.vModes{padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.vRow{display:grid;grid-template-columns:1.3fr 1fr 1fr .7fr auto;align-items:end;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.vRow label{font-size:13px;color:var(--muted)}
+.vRow input,#excelRows{width:100%;margin:4px 0 0}
+#adminSection .vRow button{background:#fff3ef;color:#ab4330}
+#truckSum{margin-left:auto}
+#excelRows{min-height:100px}
+.vScroll{overflow-x:auto}
+.vScroll table{width:100%;border-collapse:collapse;text-align:left;white-space:nowrap}
+.vScroll td,.vScroll th{padding:12px;border-bottom:1px solid var(--line);color:var(--ink)}
+.vScroll th{font-size:13px;background:#f5f8f8;color:var(--muted)}
+.vScroll input{width:110px}
+#adminSection #vMenu,#adminSection #vShade{display:none}
+#adminSection [hidden]{display:none!important}
+#adminSection #tab_out>h3,#adminSection #tab_log>h3{display:none}
+#adminSection #vFind input{border:none;background:none}
+#adminSection #opf_preview{overflow-x:auto}
+@media(max-width:1050px){.vGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.vRow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:850px){
+ #adminSection{margin:0}
+ #vSidebar{display:none}
+ #vSidebar.opened{display:flex}
+ #adminSection #vMenu{display:block;padding:8px;background:white;color:var(--ink)}
+ #adminSection #vSidebar.opened+#vShade{display:block;position:fixed;inset:0;z-index:500;background:#0b201f80;border-radius:0;width:100%;height:100%}
+ #vDate,#vFind kbd{display:none}
+ #vBar{height:58px;gap:5px}
+ #vFind{flex:1;min-width:0;padding:0 6px}
+ #adminSection .card{padding:14px}
+ .vGrid{gap:8px;margin-bottom:18px}
+ .vGrid>div,#adminSection .vShort button{padding:11px;font-size:13px}
+ .vGrid .vIcon{margin-right:6px;width:28px;height:28px;padding:5px}
+ .vHeading{margin:15px 0}
+ #vTitle{font-size:21px}
+ .vLine,.vModes{gap:6px}
+ #adminSection .vModes button{font-size:13px;padding:9px}
+ .vLine input{flex:1}
+}

@@ -2,43 +2,75 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<title>库存管理后台</title>
+<title>NOBLE · 库存管理 2.0</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="stylesheet" href="css/style.css?v=20260908c">
 <link rel="stylesheet" href="css/stock.css?v=20261218b">
+<link rel="stylesheet" href="css/admin_v2.css?v=2612v2">
 </head>
 <body>
-<header>
-  <span>库存管理后台</span>
-  <div style="cursor:pointer" onclick="location.href='index.html'">🏠</div>
-</header>
+
 <div class="container">
 <div id="loginSection" class="card">
-  <h2>管理员登录</h2>
+  <b>NOBLE　/　库存管理 2.0</b><h2>管理员登录</h2>
   <input id="email" placeholder="邮箱">
   <input id="password" type="password" placeholder="密码">
   <button id="btnLogin">登录</button>
 </div>
 <div id="adminSection" style="display:none;">
-  <div class="card nav-card">
-    <button type="button" onclick="showTab('in')">入库</button>
-    <button type="button" onclick="showTab('out')">出库</button>
-    <button type="button" onclick="showTab('reserve')">留货</button>
-    <button type="button" onclick="showTab('transfer')">仓库调拨</button>
-    <button type="button" onclick="showTab('safety')">备份与异常</button>
-    <button type="button" onclick="showTab('log')">日志</button>
-    <button type="button" onclick="showTab('audit')">对账</button>
-    <button type="button" onclick="showTab('stats')">统计</button>
-    <button type="button" onclick="showTab('transit')">在途</button>
-    <button type="button" onclick="showTab('files')">文件</button>
-    <button type="button" onclick="showTab('ship')">出货计划</button>
-    <button type="button" onclick="showTab('boxes')">纸箱</button>
-    <button type="button" onclick="showTab('grout')">美缝剂</button>
-    <button type="button" id="btnSalesSnapshot">更新业务员查询</button>
-    <button type="button" id="btnLogout">退出</button>
-  </div>
+
+  <aside class="nav-card" id="vSidebar"><div class="brand"><svg viewBox="0 0 38 38"><path fill="#6cdbc0" d="M1 9 11 3v26L1 35z"/><path fill="#e4fff8" d="m11 3 16 15v17L11 20Z"/><path fill="#34b599" d="m27 9 10-6v26l-10 6Z"/></svg><div><strong>NOBLE</strong><small>库存管理系统 2.0</small></div></div>
+   <nav><button type="button" data-page="home" onclick="showTab('home')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z"/></svg>工作台</button>
+<button type="button" data-page="stock" onclick="showTab('stock')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"/></svg>库存查询</button>
+<small>库存业务</small>
+<button type="button" data-page="receive" onclick="showTab('receive')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v7h16v-7 M12 3v12 M7 10l5 5 5-5"/></svg>入库管理</button>
+<button type="button" data-page="out" onclick="showTab('out')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v7h16v-7 M12 15V3 M7 8l5-5 5 5"/></svg>出库管理</button>
+<button type="button" data-page="reserve" onclick="showTab('reserve')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1 M7 10V7a5 5 0 0 1 10 0v3 M12 14v3"/></svg>客户留货</button>
+<button type="button" data-page="transfer" onclick="showTab('transfer')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4 M21 17H4l4 4"/></svg>仓库调拨</button>
+<button type="button" data-page="count" onclick="showTab('count')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5H5v16h14V5h-4 M9 3h6v4H9z M8.5 14l2.5 2.5 4.5-5"/></svg>库存盘点</button>
+<button type="button" data-page="transit" onclick="showTab('transit')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13V6h14v7 M9 6V3h6v3 M5 18l-2-5 9-3 9 3-2 5 M2 20q2.5 2 5 0 2.5 2 5 0 2.5 2 5 0 2.5 2 5 0 M12 10v6"/></svg>在途管理</button>
+<button type="button" data-page="ship" onclick="showTab('ship')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 5h12v12H8m-4 0H2V5 M14 9h4l4 5v3h-2m-4 0h-2 M8 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M20 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0"/></svg>出货计划</button>
+<small>查询与分析</small>
+<button type="button" data-page="log" onclick="showTab('log')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h10l4 4v16H5z M14 2v5h5 M9 12h6 M9 16h5"/></svg>操作日志</button>
+<button type="button" data-page="audit" onclick="showTab('audit')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a2 2 0 0 1 1.7 1l8 14A2 2 0 0 1 20 21H4a2 2 0 0 1-1.7-3l8-14A2 2 0 0 1 12 3z M12 9v4 M12 17h.01"/></svg>对账</button>
+<button type="button" data-page="stats" onclick="showTab('stats')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18 M8 16v-5 M13 16V5 M18 16V8"/></svg>销售统计</button>
+<button type="button" data-page="supply" onclick="showTab('supply')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18 M8 16v-5 M13 16V5 M18 16V8"/></svg>补货分析</button>
+<button type="button" data-page="safety" onclick="showTab('safety')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m4 0h11 M3 17h11m4 0h3 M6 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0 M14 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0"/></svg>备份与异常</button>
+<small>其他管理</small>
+<button type="button" data-page="in" onclick="showTab('in')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 21V8l10-5 10 5v13 M6 21V11h12v10 M6 15h12 M6 19h12"/></svg>库存资料</button>
+<button type="button" data-page="files" onclick="showTab('files')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h10l4 4v16H5z M14 2v5h5 M9 12h6 M9 16h5"/></svg>文件与图片</button>
+<button type="button" data-page="boxes" onclick="showTab('boxes')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"/></svg>纸箱</button>
+<button type="button" data-page="grout" onclick="showTab('grout')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"/></svg>美缝剂</button>
+<button type="button" data-page="publish" onclick="showTab('publish')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0 M16 16l5 5"/></svg>业务员查询</button></nav>
+   <button id="btnLogout"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v7h16v-7 M12 15V3 M7 8l5-5 5 5"/></svg>退出登录</button>
+  </aside>
+  <button id="vShade" aria-label="关闭菜单"></button>
+  <header id="vBar"><button id="vMenu" aria-label="菜单"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18 M3 12h18 M3 19h18"/></svg></button>
+   <form id="vFind"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0 M16 16l5 5"/></svg><input id="vQuery" aria-label="库存查询" placeholder="输入瓷砖编号查库存"><kbd>Ctrl K</kbd></form>
+   <span id="vDate"></span><a href="index.html">返回前台 ↗</a></header>
+  <div class="vHeading"><h1 id="vTitle">工作台</h1><div id="dailyStatus" role="status"></div></div>
+  <section id="tab_home" class="tab">
+   <div class="vLine"><strong>库存概览 · 箱</strong><span id="vWhen">按需加载</span><button id="vRefresh">刷新概览</button></div>
+   <div class="vGrid"><div><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2 9 5v10l-9 5-9-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5"/></svg><span>实际库存</span><b id="vMetric0">—</b></div><div><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9 9 9 0 0 1 9 9 M8 12l3 3 5-6"/></svg><span>可售库存</span><b id="vMetric1">—</b></div><div><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1 M7 10V7a5 5 0 0 1 10 0v3 M12 14v3"/></svg><span>客户留货</span><b id="vMetric2">—</b></div><div><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13V6h14v7 M9 6V3h6v3 M5 18l-2-5 9-3 9 3-2 5 M2 20q2.5 2 5 0 2.5 2 5 0 2.5 2 5 0 2.5 2 5 0 M12 10v6"/></svg><span>在途数量</span><b id="vMetric3">—</b></div></div>
+   <h3>常用操作</h3><div class="vGrid vShort"><button type="button" data-page="out" onclick="showTab('out')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v7h16v-7 M12 15V3 M7 8l5-5 5 5"/></svg>微信计划出库</button><button type="button" data-page="receive" onclick="showTab('receive')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13v7h16v-7 M12 3v12 M7 10l5 5 5-5"/></svg>收货入库</button><button type="button" data-page="reserve" onclick="showTab('reserve')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1 M7 10V7a5 5 0 0 1 10 0v3 M12 14v3"/></svg>客户留货</button><button type="button" data-page="transfer" onclick="showTab('transfer')"><svg class="vIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17l-4-4 M21 17H4l4 4"/></svg>仓库调拨</button></div>
+   <div class="card"><div class="vLine"><strong>最近操作</strong><button id="vRecent">加载最近 10 条</button></div><div id="vActivity">提交后在这里核对本次变动，也可前往操作日志查历史。</div></div>
+  </section>
+  <section id="tab_stock" class="tab card" style="display:none"></section>
+  <section id="tab_supply" class="tab card" style="display:none">
+   <div class="vLine"><button id="vSupply">计算近 14 天补货参考</button><input id="vSupplyCode" placeholder="筛选商品编号"></div>
+   <p>按需读取库存、在途与近 14 天流水。可售天数按同期净出库估算，不含在途。退货只认有退货标记的记录。</p>
+   <div id="vSupplyRows"></div>
+  </section>
+  <section id="tab_count" class="tab card" style="display:none"></section>
+  <section id="tab_receive" class="tab card" style="display:none">
+   <div class="vModes"><button data-receive="Sea">海运入库</button><button data-receive="Truck">陆运入库</button><button data-receive="Back">客户退货入库</button></div>
+   <div id="vSea"><p>按在途柜号核对箱单、破损和实收数量。</p><button id="vSeaOpen">选择在途柜号</button></div>
+   <div id="vTruck" hidden></div><div id="vBack" hidden></div>
+  </section>
+  <section id="tab_publish" class="tab card" style="display:none">
+  <button type="button" id="btnSalesSnapshot">更新业务员查询</button>
   <div style="margin:8px 0;font-size:13px"><a href="sales.html" target="_blank" rel="noopener">国内业务员查询</a>　<button type="button" id="checkSales">核对发布</button>　<span id="salesPublishStatus" role="status"></span></div>
-  <div id="dailyStatus" role="status"></div>
+  </section>
   <section id="tab_transfer" class="tab card safe" style="display:none">
     <h3>仓库调拨</h3>
     <p>只调拨可售库存，两仓的留货不变。调出和调入同时记账。</p>
@@ -60,7 +92,7 @@
     <p>选择下载的 JSON 文件，填写原库存编号。只恢复选中的库存及留货，不覆盖整库、日志或在途状态。</p>
     <div class="line"><input type="file" id="restoreFile" accept=".json"><input id="restoreCode" placeholder="完整编号"><button id="restorePreview">核对恢复明细</button></div>
   </section>
-  <div id="tab_in" class="tab card"></div>
+  <div id="tab_in" class="tab card" style="display:none"></div>
   <div id="tab_out" class="tab card" style="display:none;"></div>
   <div id="tab_ship" class="tab card" style="display:none;padding:16px 18px;"></div>
   <div id="tab_boxes" class="tab card" style="display:none;padding:16px 18px;"></div>
@@ -148,8 +180,8 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-<script type="importmap">{"imports":{"./js/stock_store.js":"./js/stock_store.js?v=20261218b"}}</script>
-<script type="module" src="js/admin.js?v=1226p"></script>
+<script type="importmap">{"imports":{"./js/stock_store.js":"./js/stock_store.js?v=2612v2"}}</script>
+<script type="module" src="js/admin.js?v=2612v2"></script>
 <script type="module" src="js/ship_plan.js?v=20261216a"></script>
 <script type="module" src="js/image_upload.js?v=20260801f"></script>
 <script type="module" src="js/transit_admin.js?v=1226p"></script>
