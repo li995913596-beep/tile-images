@@ -225,12 +225,14 @@ function enhanceLogPage(){
 function renderResPage(){
   var tbody = $("reserveList");
   if(!tbody) return;
-  var total = resCache.length;
+  const keyword=($('resFilter')?.value||'').trim().toLowerCase();
+  const matches=resCache.filter(r=>[r.code,r.color,r.warehouse,r.customer,r.spec].some(x=>String(x||'').toLowerCase().includes(keyword)));
+  var total = matches.length;
   var pages = Math.max(1, Math.ceil(total / RES_PAGE));
   if(resPage > pages) resPage = pages;
   if(resPage < 1) resPage = 1;
   var start = (resPage - 1) * RES_PAGE;
-  var slice = resCache.slice(start, start + RES_PAGE);
+  var slice = matches.slice(start, start + RES_PAGE);
   tbody.innerHTML = "";
   if(!slice.length){
     tbody.innerHTML = "<tr><td colspan='8' style='padding:16px;text-align:center;color:#888;'>暂无留货记录</td></tr>";
@@ -275,13 +277,14 @@ async function loadReservePaged(){
     resCache = [];
     snap.forEach(function(d){
       var i = d.data();
-    remember('held',d.id,i);
+      if(i.hidden)return;
+      remember('held',d.id,i);
       (i.reservedList || []).forEach(function(r, index){
-        if(!r || Number(r.qty || 0) <= 0) return;
+        if(!r || Number(r.qty ?? r.quantity ?? 0) <= 0) return;
         resCache.push({
           id: d.id, index: index,
           code: i.code || "", spec: i.spec || "", color: i.color || "", warehouse: i.warehouse || "",
-          qty: r.qty, customer: r.customer || "", at: r.at || null
+          qty: r.qty ?? r.quantity, customer: r.customer || "", at: r.at || null
         });
       });
     });
@@ -298,6 +301,12 @@ function enhanceReservePage(){
   if(!tab) return;
   var listWrap = tab.querySelector("#reserveList");
   if(!listWrap) return;
+  if(!$('resFilter')){
+    const input=document.createElement('input');
+    input.id='resFilter';input.placeholder='筛选已留货的编号、仓库或客户';
+    input.oninput=()=>{resPage=1;renderResPage()};
+    listWrap.closest('table').before(input);
+  }
   if(tab.dataset.resTools === "1" && $("resPageInfo")) {
     loadReservePaged();
     return;

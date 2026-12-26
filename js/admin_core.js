@@ -1,8 +1,9 @@
+import {searchStock} from './admin_lookup.js?v=2612ops';
 // Local UI from admin.js @946e1b1. All stock writes go through stock_store.
 import {remember} from './stock_store.js';
 import { db, auth } from "./firebase.js";
 import {
-  collection, getDocs, query, orderBy, where, limit
+  collection, getDocs, query, orderBy, where
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged
@@ -62,41 +63,33 @@ window.showTab = (name) => {
   if(name==="stats") setTimeout(()=>{ if(typeof runSalesStats==="function") runSalesStats("month"); }, 50);
 };
 
-async function searchInventory(area, raw, fields) {
-  const result=$(area+'_result');
-  result.textContent='正在查询…';
-  try { return await findInventoryDocs(raw, fields); }
-  catch(e){
-    result.textContent=e.code==='resource-exhausted'||/quota exceeded/i.test(e.message)
-      ? 'Firebase 额度不足，暂时无法查询库存。请勿重复提交。'
-      : '库存查询失败，未获得最新库存。'+e.message;
-    return null;
-  }
+const searchVersion={};
+function resetSearch(area){
+  searchVersion[area]=(searchVersion[area]||0)+1;
+  $(area+'_result')?.replaceChildren();
+  return searchVersion[area];
 }
-async function findInventoryDocs(rawKeyword, fuzzyFields = ["code"]){
-  const raw = (rawKeyword || "").trim();
-  if(!raw) return [];
-  const keyword = raw.toLowerCase();
-  const seen = new Set(); const results = [];
-  function addSnap(snap){ snap.forEach(d => { if(seen.has(d.id)) return; seen.add(d.id); results.push(d); }); }
-  const variants=[...new Set([raw, keyword, raw.toUpperCase()])];
-  addSnap(await getDocs(query(collection(db, "inventory"), where("code", "in", variants))));
-  if(results.length > 0) return results;
-  const snap = await getDocs(query(collection(db, "inventory"), limit(5000)));
-  snap.forEach(d => {
-    const i = d.data();
-    const fullId = d.id.toLowerCase();
-    const code = String(i.code || "").toLowerCase();
-    const spec = String(i.spec || "").toLowerCase();
-    const color = String(i.color || "").toLowerCase();
-    const warehouse = String(i.warehouse || "").toLowerCase();
-    let ok = fullId.includes(keyword) || code.includes(keyword);
-    if(fuzzyFields.includes("spec") && spec.includes(keyword)) ok = true;
-    if(fuzzyFields.includes("color") && color.includes(keyword)) ok = true;
-    if(fuzzyFields.includes("warehouse") && warehouse.includes(keyword)) ok = true;
-    if(ok && !seen.has(d.id)){ seen.add(d.id); results.push(d); }
-  });
-  return results;
+document.addEventListener('input',e=>{
+ const m=/^(in|re|out)_search$/.exec(e.target.id);
+ if(m)resetSearch(m[1]);
+});
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Enter'||e.isComposing)return;
+ if(e.target.id==='in_search')window.searchIn();
+ if(e.target.id==='re_search')window.searchReserve();
+});
+async function searchInventory(area,raw){
+ const result=$(area+'_result'),ticket=resetSearch(area);
+ const active=()=>ticket===searchVersion[area]&&result.isConnected&&$(area+'_search').value.trim()===raw;
+ result.textContent='正在查询…';
+ try {
+  const rows=await searchStock(raw);
+  if(!active())return null;
+  return rows.map(({id,data})=>({id,data:()=>data}));
+ }catch(e){
+  if(active())result.textContent='未获得最新库存，请重新查询。'+e.message;
+  return null;
+ }
 }
 
 function initTabs(){
@@ -118,7 +111,7 @@ function buildAdminCard(d, i, actionsHtml){
   else if(w === "c9"){ bgColor = "#fdf2f8"; warehouseBg = "#fce7f3"; warehouseColor = "#db2777"; }
   let stockColor = "#22c55e"; const stockNum = Number(i.stock || 0);
   if(stockNum === 0) stockColor = "#ef4444"; else if(stockNum < 10) stockColor = "#f59e0b";
-  const reserved = Array.isArray(i.reservedList) ? i.reservedList.reduce((s,r)=>s+Number(r.qty||0),0) : 0;
+  const reserved = Array.isArray(i.reservedList) ? i.reservedList.reduce((s,r)=>s+Number(r.qty??r.quantity??0),0) : 0;
   const imageUrl = window.location.origin + "/images/" + (i.code || "") + ".jpg";
   const reserveHtml = reserved > 0
     ? `<span style="font-size:11px;padding:3px 8px;border-radius:999px;background:#ef4444;color:#fff;">留货 ${reserved}</span>`
@@ -130,7 +123,7 @@ function buildAdminCard(d, i, actionsHtml){
       <div style="font-size:13px;color:#555;margin-top:2px;">${i.spec || "-"} | 色号 ${i.color || "-"}</div>
       <div style="margin-top:6px;">${reserveHtml}</div></div>
       <div style="text-align:right;"><div style="display:inline-block;font-size:11px;padding:4px 10px;border-radius:999px;background:${warehouseBg};color:${warehouseColor};font-weight:500;margin-bottom:6px;">${i.warehouse || "-"}</div>
-      <div style="font-size:16px;font-weight:700;padding:6px 12px;border-radius:10px;background:${stockColor};color:#fff;">${i.stock}</div></div></div>
+      <div style="font-size:16px;font-weight:700;padding:6px 12px;border-radius:10px;background:${stockColor};color:#fff;">可售 ${i.stock}</div></div></div>
     <div style="margin-top:10px;padding-top:10px;border-top:1px solid rgba(0,0,0,0.06);">${actionsHtml}</div></div>`;
 }
 
@@ -160,7 +153,7 @@ function editPanelHtml(id, i){
 function buildInPage(){
   const tab_in = $("tab_in");
   if(!tab_in) return;
-  tab_in.innerHTML = `<h3>库存资料维护</h3><p style="font-size:13px;color:#666;margin:0 0 8px;">日常收货请使用入库管理。改编号/色号/仓库会自动换记录，库存和留货保留。</p><input id="in_search" placeholder="搜索编号"><button onclick="searchIn()">搜索</button><div id="in_result"></div>
+  tab_in.innerHTML = `<h3>库存资料维护</h3><p style="font-size:13px;color:#666;margin:0 0 8px;">日常收货请使用入库管理。改编号/色号/仓库会自动换记录，库存和留货保留。</p><input id="in_search" placeholder="编号、规格、色号或仓库"><button onclick="searchIn()">搜索</button><div id="in_result"></div>
   <h4 style="margin-top:25px;">新增库存资料</h4>
   <div>编号</div><input id="new_code"><div>规格</div><input id="new_spec"><div>色号</div><input id="new_color">
   <div>仓库</div><input id="new_warehouse" placeholder="自动转小写"><div>每箱片数（可空）</div><input id="new_piecesPerBox" type="number">
@@ -169,7 +162,7 @@ function buildInPage(){
 
 window.searchIn = async ()=>{
   const raw = $("in_search").value.trim(); if(!raw) return alert("请输入编号");
-  const docs = await searchInventory('in',raw, ["code"]);
+  const docs = await searchInventory('in',raw);
   if(!docs) return;
   const in_result = $("in_result"); in_result.innerHTML = "";
   if(!docs.length){ in_result.innerHTML = "未找到库存"; return; }
@@ -182,12 +175,12 @@ window.searchIn = async ()=>{
 function buildOutPage(){
   const tab_out = $("tab_out");
   if(!tab_out) return;
-  tab_out.innerHTML=`<h3>出库</h3><input id="out_search" placeholder="搜索编号"><button onclick="searchOut()">搜索</button><div id="out_result"></div>`;
+  tab_out.innerHTML=`<h3>出库</h3><input id="out_search" placeholder="编号、规格、色号或仓库"><button onclick="searchOut()">搜索</button><div id="out_result"></div>`;
 }
 
 window.searchOut = async ()=>{
   const raw=$("out_search").value.trim(); if(!raw) return alert("请输入编号");
-  const docs=await searchInventory('out',raw,["code","spec","color","warehouse"]);
+  const docs=await searchInventory('out',raw);
   if(!docs) return;
   const out_result=$("out_result"); out_result.innerHTML="";
   if(!docs.length){ out_result.innerHTML="未找到库存"; return; }
@@ -196,7 +189,7 @@ window.searchOut = async ()=>{
     let actions=`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;"><span style="font-size:13px;color:#666;width:100%;">可售库存出库：</span>客户：<input id="out_c_${d.id}" style="width:100px;padding:6px 8px;border:1px solid #ddd;border-radius:8px;">数量：<input id="out_q_${d.id}" type="number" step="0.01" style="width:80px;padding:6px 8px;border:1px solid #ddd;border-radius:8px;"><select id="out_unit_${d.id}" style="padding:6px 8px;border:1px solid #ddd;border-radius:8px;"><option value="箱">箱</option><option value="片">片</option></select><button onclick="outStock('${d.id}')" style="padding:6px 14px;border:none;border-radius:8px;background:#e67e22;color:#fff;cursor:pointer;">出库</button></div>`;
     const list=Array.isArray(i.reservedList)?i.reservedList:[];
     if(list.length){ actions+=`<div style="margin-top:4px;padding:10px;background:rgba(231,76,60,0.06);border-radius:10px;border:1px solid rgba(231,76,60,0.15);"><div style="font-size:13px;font-weight:600;color:#c0392b;margin-bottom:8px;">从留货出库（可改数量）：</div>`;
-      list.forEach((r,index)=>{ actions+=`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;"><span style="font-size:13px;min-width:120px;">客户：${r.customer||"未填"}（留 ${r.qty}）</span>本次：<input id="ship_q_${d.id}_${index}" type="number" step="0.01" value="${r.qty}" style="width:80px;padding:6px 8px;border:1px solid #ddd;border-radius:8px;"><button type="button" onclick="shipReserve('${d.id}',${index})" style="padding:6px 14px;border:none;border-radius:8px;background:#c0392b;color:#fff;cursor:pointer;">从留货出库</button></div>`; });
+      list.forEach((r,index)=>{ actions+=`<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;"><span style="font-size:13px;min-width:120px;">客户：${r.customer||"未填"}（留 ${r.qty??r.quantity}）</span>本次：<input id="ship_q_${d.id}_${index}" type="number" step="0.01" value="${r.qty??r.quantity}" style="width:80px;padding:6px 8px;border:1px solid #ddd;border-radius:8px;"><button type="button" onclick="shipReserve('${d.id}',${index})" style="padding:6px 14px;border:none;border-radius:8px;background:#c0392b;color:#fff;cursor:pointer;">从留货出库</button></div>`; });
       actions+=`</div>`; }
     out_result.innerHTML+=buildAdminCard(d,i,actions);
   });
@@ -205,13 +198,13 @@ window.searchOut = async ()=>{
 function buildReservePage(){
   const tab_reserve = $("tab_reserve");
   if(!tab_reserve) return;
-  tab_reserve.innerHTML=`<h3>留货</h3><input id="re_search" placeholder="搜索编号"><button onclick="searchReserve()">搜索</button><div id="re_result"></div>
+  tab_reserve.innerHTML=`<h3>留货</h3><input id="re_search" placeholder="编号、规格、色号或仓库"><button onclick="searchReserve()">搜索</button><div id="re_result"></div>
   <div style="display:flex;align-items:center;justify-content:space-between;margin-top:25px;margin-bottom:12px;flex-wrap:wrap;gap:10px;"><h4 style="margin:0;">留货清单</h4><button type="button" onclick="exportReserve()">导出留货信息</button></div>
   <div style="overflow-x:auto;"><table width="100%" style="border-collapse:collapse;min-width:480px;"><thead><tr style="background:linear-gradient(90deg,#3a8dde,#2f7dd1);color:#fff;"><th style="padding:10px 12px;text-align:left;">编号</th><th style="padding:10px 12px;text-align:left;">规格</th><th style="padding:10px 12px;text-align:left;">留货数量</th><th style="padding:10px 12px;text-align:left;">客户名</th><th style="padding:10px 12px;text-align:left;">操作</th></tr></thead><tbody id="reserveList"></tbody></table></div>`;
 }
 
 window.searchReserve=async()=>{ const raw=$("re_search").value.trim(); if(!raw) return alert("请输入编号");
-  const docs=await searchInventory('re',raw,["code","spec","color","warehouse"]);
+  const docs=await searchInventory('re',raw);
   if(!docs) return;
   const re_result=$("re_result"); re_result.innerHTML="";
   if(!docs.length){ re_result.innerHTML="未找到库存"; return; }
@@ -245,7 +238,7 @@ function renderAdminStatsTable(){
     tbody.innerHTML=`<tr><td colspan="4" style="padding:16px;text-align:center;color:#888;">暂无数据</td></tr>`;
     return;
   }
-  tbody.innerHTML=list.map((r,i)=>`<tr style="border-bottom:1px solid #eef2f6;"><td style="padding:10px 12px;">${i+1}</td><td style="padding:10px 12px;">${r.code}</td><td style="padding:10px 12px;">${r.qty}</td><td style="padding:10px 12px;">${r.count}</td></tr>`).join("");
+  tbody.innerHTML=list.map((r,i)=>`<tr style="border-bottom:1px solid #eef2f6;"><td style="padding:10px 12px;">${i+1}</td><td style="padding:10px 12px;">${r.code}</td><td style="padding:10px 12px;">${r.qty??r.quantity}</td><td style="padding:10px 12px;">${r.count}</td></tr>`).join("");
 }
 
 window.setAdminSort=function(mode){

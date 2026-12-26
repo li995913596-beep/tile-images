@@ -1,5 +1,4 @@
-import {db} from './firebase.js';
-import {collection,getDocsFromServer,query,where} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import {searchStock} from './admin_lookup.js?v=2612ops';
 import {check,balances,quantity,describe,label,round,wh,key,issue,shift,changeHold,reverse} from './stock_engine.js';
 import {at,val,read,guard,submit,displayed} from './stock_store.js';
 
@@ -89,35 +88,41 @@ window.undoLogEntry=run(async logId=>{
 });
 
 const options=new Map();
+let moveVersion=0;
+function resetMove(){
+ moveVersion++;options.clear();
+ at('moveFrom').replaceChildren(new Option('请选择来源库存',''));
+ at('moveQty').value='';at('moveTo').value='';
+}
+at('moveCode').oninput=resetMove;
+at('moveCode').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)at('moveSearch').click()};
+at('moveFrom').onchange=()=>{at('moveQty').value='';at('moveTo').value=''};
 at('moveSearch').onclick=run(async()=>{
-  const code=val('moveCode');
-  check(code,'请填写完整编号');
-  options.clear();
-  const list=at('moveFrom');
-  list.replaceChildren(new Option('请选择来源库存',''));
-  const snap=await getDocsFromServer(query(collection(db,'inventory'),where('code','in',
-    [...new Set([code,code.toUpperCase(),code.toLowerCase()])])));
-  snap.forEach(row=>{
-    const d=row.data();
-    if(!d.hidden && d.stock>0) {
-      options.set(row.id,d);
-      list.add(new Option(label(d)+' · '+describe(d),row.id));
+  resetMove();
+  const code=val('moveCode'),ticket=moveVersion;
+  check(code,'请输入编号、色号或规格');
+  const rows=await searchStock(code);
+  if(ticket!==moveVersion||val('moveCode')!==code)return;
+  for(const {id,data:d} of rows){
+    if(d.stock>0&&!d.hidden){
+      options.set(id,d);
+      at('moveFrom').add(new Option(label(d)+' · '+(d.spec||'')+' · '+describe(d),id));
     }
-  });
-  if(!options.size) alert('无可调拨的库存');
+  }
+  if(!options.size)alert('无可调拨的可售库存');
 });
-at('moveCode').oninput=()=>{options.clear();at('moveFrom').value='';};
 at('moveSubmit').onclick=run(async()=>{
-  const id=val('moveFrom'), d=options.get(id), target=val('moveTo'), qty=quantity(val('moveQty'));
+  const ticket=moveVersion,id=val('moveFrom'), d=options.get(id), target=val('moveTo'), qty=quantity(val('moveQty'));
   check(d && target,'请重新选择来源和目标仓');
   const to=key({...d,warehouse:target}), dest=await read(to);
+  check(ticket===moveVersion&&id===val('moveFrom')&&target===val('moveTo')&&qty===quantity(val('moveQty')),'调拨选择已更改，请重新核对');
   const [left,right]=shift(d,dest,target,qty);
   const source=wh(d.warehouse)+' → '+target;
   if(await submit([
     {id,expected:d,type:'调出',source,qty,delta:-qty,apply:()=>({next:left})},
     {id:to,expected:dest,type:'调入',source,qty,delta:qty,apply:()=>({next:right})}
   ],{title:'确认调拨 · 两仓合计不变'})){
-    options.clear(); at('moveFrom').value=''; at('moveQty').value='';
+    resetMove();
     alert('两仓调拨成功');
   }
 });
