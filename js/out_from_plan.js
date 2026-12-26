@@ -1,5 +1,5 @@
 import {searchStock} from './admin_lookup.js?v=2612ops';
-import {at as $,val,guard,submit,newToken} from './stock_store.js';
+import {at as $,val,guard,submit,newToken,review} from './stock_store.js';
 import {check,quantity,balances,rowsOf,round} from './stock_engine.js';
 import {parsePlan,exact,pick,validatePlan,planDeductions} from './stock_plan.js?v=20261218b';
 function esc(s){
@@ -34,8 +34,24 @@ function switchOutMode(mode){
 let rows=[], original='', token='';
 const selected=row=>row.candidates.find(c=>c.id===row.id)?.data;
 const changed=(row,d)=>!d||!exact(row.item,d)||+row.qty!==+row.item.qty;
-const nameKey=s=>String(s||'').trim().toLowerCase();
-const paramsFor=(r,customer)=>({qty:quantity(r.qty),index:r.index,first:r.first,customer});
+const nameKey=s=>String(s||'').trim();
+// Check the chosen hold against its original owner. Keep the recipient on the shipment.
+function paramsFor(row,customer) {
+  const {index,first}=row;
+  const owner=index<0 ? customer : selected(row)?.reservedList?.[index]?.customer;
+  return {qty:quantity(row.qty),index,first,customer:owner};
+}
+async function approvePlan({logs,summary}) {
+  const cross=logs.filter(l=>l.fromReserve>0 && nameKey(l.reserveCustomer)!==nameKey(l.customerName));
+  if(!cross.length) return review('核对整单出库',summary,'确认提交 '+logs.length+' 条');
+  const detail=cross.map(l=>[
+    '第 '+(l.sequence+1)+' 行 · '+[l.code,l.spec,'色号 '+(l.color||'无'),l.warehouse].filter(Boolean).join(' / '),
+    '从「'+l.reserveCustomer+'」的留货 #'+(rows[l.sequence].index+1)+' 扣 '+l.fromReserve+' 箱',
+    '出给「'+l.customerName+'」共 '+l.qty+' 箱'+(l.fromFree?'（含可售 '+l.fromFree+' 箱）':'')
+  ].join('\n')).join('\n\n');
+  if(!await review('核对整单出库',summary,'下一步，核对留货')) return false;
+  return review('二次确认 · 出货客户与留货客户不同',detail+'\n\n取消则整单不出库。','确认扣留货并出库');
+}
 function stockText(d) {
   const {free,held}=balances(d);
   return [d.warehouse,d.code,d.color||'无色号',d.spec,'可售 '+free,'留货 '+held].join(' / ');
@@ -60,6 +76,7 @@ function totals() {
       remaining.set(row.id,result.next);
       const {fromFree,fromReserve}=result.extra;
       split=[fromFree?'可售 '+fromFree:'',fromReserve?'留货 '+fromReserve:''].filter(Boolean).join(' + ');
+      if(fromReserve&&nameKey(p.customer)!==nameKey(customer))split+='（扣「'+p.customer+'」留货，需二次确认）';
       if(mismatch&&!row.confirmed) err='请核对差异';
     } catch(e) {err=e.message;}
     if(err) count++;
@@ -118,12 +135,10 @@ function render() {
       if(!r.qty) return;
       const own=nameKey(r.customer)&&nameKey(r.customer)===nameKey(val('opf_customer'));
       const desc=(r.customer||'无客户')+' '+r.qty+' 箱 #'+(j+1)+' '+String(r.at||'').slice(0,10);
-      if(!own) {
-        const opt=new Option(desc+'（其他客户）','other'+j);
-        opt.disabled=true;held.add(opt);return;
-      }
-      held.add(new Option('先扣留货 · '+desc,'held'+j));
-      held.add(new Option('先扣可售 · '+desc,'free'+j));
+      if(!nameKey(r.customer))return;
+      const label=desc+(own?'':'（其他客户，扣用须二次确认）');
+      held.add(new Option('先扣留货 · '+label,'held'+j));
+      held.add(new Option('先扣可售 · '+label,'free'+j));
     });
     held.hidden=!stock.held;
     if(!stock.held) tr.cells[5].append('—');
@@ -193,7 +208,7 @@ window.opfConfirmOut=()=>guard(async()=>{
         return result;
       }};
   });
-  if(await submit(lines,{token,title:'核对整单出库'})){
+  if(await submit(lines,{token,approve:approvePlan})){
     rows=[];render();$('opf_text').value='';alert('整单出库完成');
   }
 });
@@ -208,7 +223,7 @@ function buildPlanPanelHtml(){
     "<label style='font-size:13px;'>付款 <input id='opf_pay' placeholder='已付款/未付款' style='padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;width:110px;'></label>" +
     "<label style='font-size:13px;'>账户 <input id='opf_account' placeholder='公账/私账' style='padding:6px 10px;border:1px solid #d1d5db;border-radius:8px;width:100px;'></label></div></div>" +
     "<div style='padding:14px;border-radius:12px;background:#fff;border:1px solid #e2e8f0;margin-bottom:12px;'>" +
-    "<div style='margin-bottom:8px;font-size:14px;'>默认只扣可售。使用留货时，请在「动用留货」选择本客户的留货。</div>" +
+    "<div style='margin-bottom:8px;font-size:14px;'>默认只扣可售。手动选择其他客户的留货，实际扣用时需二次确认。</div>" +
     "<div id='opf_preview'></div></div>" +
     "<strong id='opf_summary' role='status'></strong> <button type='button' id='opf_btn_confirm' disabled style='padding:10px 20px;border:none;border-radius:8px;background:#e67e22;color:#fff;cursor:pointer;font-weight:600;'>确认出库</button></div>";
 }
