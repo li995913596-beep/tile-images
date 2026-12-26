@@ -1,3 +1,4 @@
+import {searchStock} from './admin_lookup.js?v=2612ops';
 import {db,auth} from './firebase.js';
 import {collection,getDocsFromServer,query,where,orderBy,limit} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
@@ -14,14 +15,7 @@ const whSelect=id=>`<select id="${id}" aria-label="收货仓库">${at('moveTo').
 const docs=async(name,...terms)=>(await getDocsFromServer(query(collection(db,name),...terms))).docs.map(r=>({id:r.id,data:r.data()}));
 const names=code=>[...new Set([code,code.toLowerCase(),code.toUpperCase()])];
 let supply=[];
-import {inventoryLookup} from './inventory_lookup.js?v=2612find';
-const createLookup=()=>inventoryLookup(
- ()=>read('current','salesSnapshot'),
- since=>docs('inventory',where('lastUpdate','>=',since)),
- codes=>docs('inventory',where('code','in',codes)),
- ()=>docs('inventory')
-);
-let lookup=createLookup();
+
 const menu=at('vSidebar');
 at('vMenu').onclick=()=>menu.classList.add('opened');
 at('vShade').onclick=()=>menu.classList.remove('opened');
@@ -83,7 +77,7 @@ at('vRecent').onclick=async()=>{
  }catch(e){at('vActivity').textContent=e.message}
 };
 function searchForm(area,target,note){
- at(target).innerHTML=`<p>${note}</p><form class="vLine" id="${area}Lookup"><input required placeholder="${area==='stock'?'编号、色号、规格或仓库':'输入完整编号'}" id="${area}Code"><button>查询</button></form><div id="${area}Results"></div>`;
+ at(target).innerHTML=`<p>${note}</p><form class="vLine" id="${area}Lookup"><input required placeholder="${area==='back'?'输入全部或部分商品编号':'编号、色号、规格或仓库'}" id="${area}Code"><button>查询</button></form><div id="${area}Results"></div>`;
  at(area+'Lookup').onsubmit=async e=>{
   e.preventDefault();
   const code=val(area+'Code'),out=at(area+'Results'),v=revision;
@@ -91,9 +85,15 @@ function searchForm(area,target,note){
   out.textContent='查询中…';
   try{
    const back=area==='back';
-   const matches=area==='stock'?await lookup(code):await docs(back?'logs':'inventory',where('code','in',names(code)),...(back?[where('type','==','出库')]:[]));
+   const matches=await searchStock(code);
    if(v!==revision||val(area+'Code')!==code)return;
-   if(back)return showSales(out,matches);
+   if(back){
+    const codes=[...new Set([...names(code),...matches.map(r=>r.data.code).filter(c=>c.toLowerCase().includes(code.toLowerCase()))])];
+    check(codes.length<=30,'匹配编号过多，请多输入几位');
+    const sales=await docs('logs',where('code','in',codes),where('type','==','出库'));
+    if(v===revision&&val(area+'Code')===code)showSales(out,sales);
+    return;
+   }
    const rows=matches.filter(r=>!r.data.hidden);
    if(!rows.length){out.textContent='无匹配库存';return}
    const counting=area==='count';
@@ -113,7 +113,7 @@ function searchForm(area,target,note){
 }
 searchForm('stock','tab_stock','支持部分编号，如输入 3610。实际库存 = 可售库存 + 客户留货。按仓库、色号分别显示，单位为箱。');
 searchForm('count','tab_count','填写仓库实点总箱数，含客户留货。仅调整可售，低于留货时停止。');
-searchForm('back','vBack','输入商品编号查原出库，按客户、日期、仓库选择。仅登记实际收到的完好退砖，旧退货需先查历史日志。');
+searchForm('back','vBack','输入完整或部分编号查原出库，按客户、日期、仓库选择。仅登记实际收到的完好退砖，旧退货需先查历史日志。');
 at('vFind').onsubmit=e=>{
  e.preventDefault();
  if(!val('vQuery'))return;
@@ -166,7 +166,46 @@ function appendTruck(data={}){
  const item=document.createElement('div');
  item.className='vRow';
  item.innerHTML=fields.map((k,i)=>`<label>${['编号','规格','色号','箱数'][i]}<input maxlength="64" ${i===3?'type="number" step="0.0001" min="0.0001"':''} value="${esc(data[k])}" placeholder="${['瓷砖编号','600×600','批次色号','0'][i]}"></label>`).join('')+'<button aria-label="移除此行">移除</button>';
- item.querySelector('button').onclick=()=>{item.remove();if(!body.children.length)appendTruck();updateTotal()};
+ const remove=item.querySelector('button');
+ const [code,spec,color,qty]=item.querySelectorAll('input');
+ const find=document.createElement('button');
+ find.type='button';find.textContent='查编号';
+ const label=code.parentElement;
+ label.append(find);
+ find.style.cssText='padding:2px 8px;color:#047966;background:#e6f7f1';
+ label.insertBefore(find,code);
+ const select=document.createElement('select');
+ select.setAttribute('aria-label','选择陆运商品');select.hidden=true;
+ select.style.cssText='grid-column:1/-1;width:100%';
+ item.append(select);
+ let candidates=[],version=0;
+ function clearChoices(){version++;select.hidden=true;select.replaceChildren();candidates=[]}
+ for(const field of [code,spec,color])field.oninput=clearChoices;
+ find.onclick=async()=>{
+  clearChoices();
+  const v=version,raw=code.value.trim(),warehouse=val('truckWh');
+  if(!warehouse)return alert('请先选择收货仓库');
+  if(!raw)return code.focus();
+  try{
+   const list=await searchStock(raw);
+   if(v!==version||!item.isConnected||val('truckWh')!==warehouse)return;
+   candidates=list.filter(r=>String(r.data.warehouse).toLowerCase()===warehouse);
+   if(!candidates.length)return alert('收货仓未找到匹配批次。新批次请填写完整编号、规格和色号。');
+   select.add(new Option('请选择收货批次（'+candidates.length+' 条）',''));
+   candidates.forEach(({data:d},i)=>select.add(new Option([d.code,d.spec,'色号 '+d.color,warehouse+' 仓','可售 '+d.stock].join(' · '),String(i))));
+   select.hidden=false;select.focus();
+  }catch(e){if(v===version)alert(e.message)}
+ };
+ code.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();find.click()}};
+ select.onchange=()=>{
+  if(!select.value)return;
+  const d=candidates[Number(select.value)].data;
+  if(String(d.warehouse).toLowerCase()!==val('truckWh'))return clearChoices();
+  code.value=d.code;spec.value=d.spec||'';color.value=d.color||'';
+  item.dataset.chosen=val('truckWh');
+  clearChoices();qty.focus();
+ };
+ remove.onclick=()=>{item.remove();if(!body.children.length)appendTruck();updateTotal()};
  body.append(item);
  return item.querySelector('input');
 }
@@ -175,6 +214,16 @@ function clearTruck(){
 }
 clearTruck();
 body.oninput=updateTotal;
+at('truckWh').onchange=()=>{
+ const last=body.querySelector('[data-chosen]')?.dataset.chosen;
+ if(last&&last!==val('truckWh')&&!confirm('收货仓已更改，整车将按新仓重新核对。保留已填明细继续？')){
+  at('truckWh').value=last;return;
+ }
+ for(const row of body.children){
+  row.querySelector('input').oninput();
+  delete row.dataset.chosen;
+ }
+};
 at('truckMore').onclick=()=>{appendTruck().focus();updateTotal()};
 body.onkeydown=e=>{
  if(e.key==='Enter'&&!e.isComposing&&e.target.type==='number'){e.preventDefault();at('truckMore').click()}
@@ -197,6 +246,7 @@ at('truckSave').onclick=()=>guard(async()=>{
  const panel=at('vTruck');
  const values=truckValues();
  if(values.length>1&&Object.values(values.at(-1)).every(x=>!x))values.pop();
+ check(!body.querySelector('select:not([hidden])'),'请先选中完整收货批次');
  const batch=truck(values,val('truckWh'));
  ticket ||= newToken();
  panel.inert=true;
@@ -206,6 +256,19 @@ at('truckSave').onclick=()=>guard(async()=>{
    lines.push(...await Promise.all(batch.slice(i,i+15).map(async row=>addLine(row,await read(row.id)))));
   }
   check(panel.isConnected&&ticket,'请重新登录并核对整车');
+  const added=lines.filter(l=>!l.expected);
+  for(const line of added){
+   const code=line.apply(null).next.code;
+   if(/^\d+$/.test(code)){
+    const candidates=await searchStock(code);
+    check(!candidates.some(r=>r.data.code!==code&&r.data.code.toLowerCase().includes(code))||candidates.some(r=>r.data.code===code),
+      code+' 匹配其他编号，请点击查编号选择，或输入完整编号');
+   }
+  }
+  if(added.length){
+   const codes=added.map(l=>{const d=l.apply(null).next;return [d.code,d.spec,d.color,d.warehouse].join(' / ')}).join('\n');
+   if(!confirm('以下是新库存批次，请确认输入的是完整编号、色号和收货仓，不是搜索简写。\n'+codes+'\n确认新增这些批次？'))return;
+  }
   if(await submit(lines,{token:ticket,title:'陆运入库 · '+lines.length+' 行 · '+fmt(lines.reduce((n,l)=>n+l.qty,0))+' 箱'})){
    clearTruck();alert('整车入库完成');
   }
@@ -213,7 +276,7 @@ at('truckSave').onclick=()=>guard(async()=>{
 });
 onAuthStateChanged(auth,user=>{
  if(!user){
-  lookup=createLookup();invalidate();clearTruck();at('vActivity').textContent='暂无本次操作';
+  invalidate();clearTruck();at('vActivity').textContent='暂无本次操作';
   menu.classList.remove('opened');
   for(const id of ['stockCode','backCode','countCode','vQuery','vSupplyCode'])at(id).value='';
  }

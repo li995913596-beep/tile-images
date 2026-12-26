@@ -1,5 +1,4 @@
-import {db} from './firebase.js';
-import {collection,getDocsFromServer,query,where,limit} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import {searchStock} from './admin_lookup.js?v=2612ops';
 import {at as $,val,guard,submit,newToken} from './stock_store.js';
 import {check,quantity,balances,rowsOf,round} from './stock_engine.js';
 import {parsePlan,exact,pick,validatePlan,planDeductions} from './stock_plan.js?v=20261218b';
@@ -33,14 +32,6 @@ function switchOutMode(mode){
 
 
 let rows=[], original='', token='';
-async function find(code, prefix=false) {
-  const ref=collection(db,'inventory');
-  const names=[...new Set([code,code.toUpperCase(),code.toLowerCase()])];
-  const q=prefix ? query(ref,where('code','>=',code),where('code','<=',code+'\uf8ff'),limit(60))
-    : query(ref,where('code','in',names));
-  const snap=await getDocsFromServer(q);
-  return snap.docs.filter(d=>!d.data().hidden).map(d=>({id:d.id,data:d.data()}));
-}
 const selected=row=>row.candidates.find(c=>c.id===row.id)?.data;
 const changed=(row,d)=>!d||!exact(row.item,d)||+row.qty!==+row.item.qty;
 const nameKey=s=>String(s||'').trim().toLowerCase();
@@ -114,9 +105,9 @@ function render() {
     const reset=id=>{Object.assign(row,{id,index:-1,first:false,confirmed:false});render();};
     inv.onchange=()=>reset(inv.value);
     tr.querySelector('.lookup').onclick=()=>guard(async()=>{
-      const code=prompt('输入编号或前缀（最多显示60项）',it.code);
+      const code=prompt('输入部分编号、色号、规格或仓库',it.code);
       if(!code?.trim()) return;
-      const list=await find(code.trim(),true);
+      const list=await searchStock(code.trim());
       check(list.length,'未找到该编号，已保留原选择');
       row.candidates=list;
       reset('');
@@ -176,7 +167,7 @@ window.opfParsePreview=()=>guard(async()=>{
   const cache=new Map();
   const pending=[];
   for(const item of plan.items) {
-    if(!cache.has(item.code)) cache.set(item.code,await find(item.code));
+    if(!cache.has(item.code)) cache.set(item.code,await searchStock(item.code));
     const candidates=cache.get(item.code);
     pending.push({item,candidates,id:pick(item,candidates),qty:item.qty,index:-1,first:false});
   }
@@ -238,7 +229,7 @@ function enhanceOutTab(){
     "<div id='outPanelSingle'>" +
     "<div style='font-size:13px;color:#666;margin-bottom:10px;'>搜索编号，逐条出库；支持从留货出库。</div>" +
     "<div style='display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;align-items:center;'>" +
-    "<input id='out_search' placeholder='搜索编号 / 规格' style='flex:1;min-width:160px;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px;'>" +
+    "<input id='out_search' placeholder='编号、规格、色号或仓库' style='flex:1;min-width:160px;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px;'>" +
     "<button type='button' onclick='searchOut()' style='padding:8px 16px;border:none;border-radius:8px;background:#e67e22;color:#fff;cursor:pointer;font-weight:600;'>搜索</button></div>" +
     "<div id='out_result'></div></div>" +
     "<div id='outPanelPlan' style='display:none;'>" + buildPlanPanelHtml() + "</div>";

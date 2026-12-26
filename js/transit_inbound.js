@@ -43,13 +43,24 @@ function clear(){
   version++; selected=''; inboundCache=[]; prior=[];
   $('inbound_preview').replaceChildren();
 }
+let choices=[],loadId=0;
+function filterContainers(){
+  const sel=$('inbound_container'),q=val('inbound_container_q').toLowerCase();
+  const hits=choices.filter(c=>c.search.includes(q)||(normCn(q)&&normCn(c.cn).includes(normCn(q))));
+  sel.replaceChildren(new Option(hits.length?'请选择柜号（'+hits.length+' 个）':'没有匹配的柜号',''));
+  for(const c of hits)sel.add(new Option(c.cn+'（整柜 '+c.count+' 行）',c.cn));
+}
 window.loadInboundContainers = async function(){
+  const request=++loadId;
+  choices=[];
   var sel = $("inbound_container");
   if(!sel) return;
   sel.innerHTML = '<option value="">加载中…</option>';
   try {
     clear();
     const snap=await transitRows();
+    if(request!==loadId)return;
+    const keywords=new Map();
     aliases=new Map();
     var docs = [];
     snap.forEach(function(d){ docs.push(d); });
@@ -66,17 +77,18 @@ window.loadInboundContainers = async function(){
       if(item.receiptId || rowIsClosed(item)) return;
       if(!map[n]) map[n] = 0;
       map[n]++;
+      if(!keywords.has(n))keywords.set(n,[]);
+      keywords.get(n).push(item.blNo,item.code,item.color,item.spec);
     });
     var keys = Object.keys(map).sort(function(a,b){ return String(rawName[a]||a).localeCompare(String(rawName[b]||b), "zh-CN"); });
     if(!keys.length){
       sel.innerHTML = '<option value="">暂无可入库的柜子</option>';
       return;
     }
-    sel.innerHTML = '<option value="">请选择柜号</option>' + keys.map(function(k){
-      var label = rawName[k] || k;
-      return '<option value="' + esc(label).replace(/"/g, "") + '">' + esc(label) + "（" + map[k] + "行）</option>";
-    }).join("");
+    choices=keys.map(k=>({cn:rawName[k],count:map[k],search:[rawName[k],...keywords.get(k)].join(' ').toLowerCase()}));
+    filterContainers();
   } catch(e){
+    if(request!==loadId)return;
     console.error(e);
     sel.innerHTML = '<option value="">加载失败</option>';
   }
@@ -211,29 +223,11 @@ function ensureContainerSearch(){
   }
   if(!inp || inp.__boundQ) return;
   inp.__boundQ = true;
-  function applyFilter(){
-    var q = String(inp.value || "").trim().toLowerCase();
-    var opts = sel.options;
-    var hits = [];
-    for(var i = 0; i < opts.length; i++){
-      var val = String(opts[i].value || "");
-      var txt = String(opts[i].text || "");
-      var show = !q || val.toLowerCase().indexOf(q) >= 0 || txt.toLowerCase().indexOf(q) >= 0 || normCn(val).indexOf(normCn(q)) >= 0;
-      opts[i].hidden = !show && val !== "";
-      if(show && val) hits.push(val);
-    }
-    return hits;
-  }
-  inp.addEventListener("input", applyFilter);
-  inp.addEventListener("keydown", function(e){
-    if(e.key !== "Enter") return;
+  inp.addEventListener('input',()=>{clear();filterContainers()});
+  inp.addEventListener('keydown',e=>{
+    if(e.key!=='Enter'||e.isComposing)return;
     e.preventDefault();
-    var hits = applyFilter();
-    var q = String(inp.value || "").trim();
-    if(!hits.length) return alert("没有匹配的柜号");
-    var exact = hits.filter(function(v){ return v.toLowerCase() === q.toLowerCase() || normCn(v) === normCn(q); });
-    sel.value = exact.length ? exact[0] : hits[0];
-    window.loadInboundPreview();
+    sel.focus();
   });
 }
 

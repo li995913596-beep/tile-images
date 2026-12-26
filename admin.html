@@ -74,7 +74,7 @@
   <section id="tab_transfer" class="tab card safe" style="display:none">
     <h3>仓库调拨</h3>
     <p>只调拨可售库存，两仓的留货不变。调出和调入同时记账。</p>
-    <div class="line"><input id="moveCode" placeholder="输入完整编号"><button id="moveSearch">查找来源仓</button></div>
+    <div class="line"><input id="moveCode" placeholder="编号、色号或规格，如 3610"><button id="moveSearch">查找来源仓</button></div>
     <div class="line"><label>来源库存 <select id="moveFrom"><option value="">请先查询</option></select></label>
     <label>调入仓 <select id="moveTo"><option value="">请选择</option><option>1</option><option>k38</option><option>k39</option><option>c9</option><option>my</option></select></label>
     <label>调拨箱数 <input type="number" min="0.0001" step="0.0001" id="moveQty"></label>
@@ -130,7 +130,7 @@
     <div style="padding:14px;border-radius:12px;background:#fef3c7;border:1px solid #fcd34d;margin-bottom:14px;">
       <div style="font-weight:600;margin-bottom:8px;color:#92400e;font-size:14px;">📦 整柜一键入库</div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;">
-        <input id="inbound_container_q" placeholder="输入柜号搜索" style="width:160px;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;">
+        <input id="inbound_container_q" placeholder="柜号、提单号或瓷砖编号" style="width:160px;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;">
         <select id="inbound_container" style="min-width:180px;padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;"><option value="">请选择柜号</option></select>
         <button type="button" id="btnInboundLoadContainers" style="padding:7px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;">刷新柜号</button>
         <select id="inbound_warehouse" style="padding:7px 10px;border:1px solid #d1d5db;border-radius:8px;"><option value="">选择仓库</option><option value="k38">k38</option><option value="k39">k39</option><option value="1">1</option><option value="c9">c9</option><option value="my">MY</option></select>
@@ -181,7 +181,7 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script type="importmap">{"imports":{"./js/stock_store.js":"./js/stock_store.js?v=2612v2"}}</script>
-<script type="module" src="js/admin.js?v=2612find"></script>
+<script type="module" src="js/admin.js?v=2612ops"></script>
 <script type="module" src="js/ship_plan.js?v=20261216a"></script>
 <script type="module" src="js/image_upload.js?v=20260801f"></script>
 <script type="module" src="js/transit_admin.js?v=1226p"></script>
