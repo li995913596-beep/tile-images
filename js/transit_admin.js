@@ -1,3 +1,4 @@
+import {excelDate,validateRoute,bangkokTime} from './transit_arrival.js?v=1226p';
 import {saveManifest,transitRows} from './stock_transit_store.js';
 /**
  * 后台在途管理 — 按提单分组表格
@@ -8,7 +9,7 @@ import {
   collection, doc, getDocs, addDoc, updateDoc, deleteDoc,
   query, limit, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-import { renderAdminList } from "./transit_status.js?v=20260810b";
+import { renderAdminList } from "./transit_status.js?v=1226p";
 
 function $(id){ return document.getElementById(id); }
 
@@ -58,6 +59,7 @@ var HEADER_MAP = {
   "规格": "spec", "spec": "spec", "size": "spec",
   "备注": "remark", "remark": "remark", "note": "remark",
   "数量": "qty", "qty": "qty", "quantity": "qty",
+  "到港港口":"destinationPort","目的港":"destinationPort","destinationport":"destinationPort","转港港口":"transshipmentPort","转港":"transshipmentPort","transshipmentport":"transshipmentPort","到港时间":"etaTime","etatime":"etaTime",
   "预计到港日期": "eta", "预计到港": "eta", "到港日期": "eta", "到港": "eta", "eta": "eta",
   "吸水率": "absorption", "牌子": "brand", "品牌": "brand",
   "颜色": "colorName", "重量": "weight", "片数": "pieces"
@@ -66,7 +68,7 @@ var HEADER_MAP = {
 function rowFromExcel(obj){
   var out = {
     blNo: "", containerNo: "", code: "", color: "", spec: "", remark: "",
-    qty: 0, eta: "", absorption: "", brand: "", colorName: "", weight: "", pieces: "",
+    qty: 0, eta: "", etaTime:"",destinationPort:"",transshipmentPort:"", absorption: "", brand: "", colorName: "", weight: "", pieces: "",
     status: "在途", reservations: []
   };
   Object.keys(obj).forEach(function(k){
@@ -81,6 +83,8 @@ function rowFromExcel(obj){
         var raw = String(v).trim();
         if(raw && !out.remark) out.remark = raw;
       }
+    } else if(field==="etaTime"&&typeof v==="number"&&v>=0&&v<1){
+      const mins=Math.round(1440*v);out.etaTime=String(Math.floor(mins/60)).padStart(2,'0')+':'+String(mins%60).padStart(2,'0');
     } else if(field === "eta"){
       if(typeof v === "number" && v > 20000 && v < 80000 && window.XLSX && XLSX.SSF){
         try {
@@ -102,6 +106,8 @@ function rowFromExcel(obj){
       out[field] = String(v == null ? "" : v).trim();
     }
   });
+  out.eta=excelDate(out.eta);
+  if(out.transshipmentPort==='直达')out.transshipmentPort='';
   return out;
 }
 
@@ -117,7 +123,7 @@ function renderTransitImportPreview(){
   var html = '<div style="margin-top:12px;padding:10px;background:#fff;border:1px solid #bfdbfe;border-radius:10px;">';
   html += '<div style="font-weight:700;color:#1e40af;margin-bottom:8px;">箱单预览 ' + transitImportRows.length + ' 行，可改后再确认导入（还没写入在途）</div>';
   html += '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:12px;min-width:980px;">';
-  html += '<thead><tr style="background:#eff6ff;text-align:left;"><th style="padding:6px;">提单</th><th style="padding:6px;">柜号</th><th style="padding:6px;">编号</th><th style="padding:6px;">色号</th><th style="padding:6px;">规格</th><th style="padding:6px;">数量</th><th style="padding:6px;">到港</th><th style="padding:6px;">牌子</th><th style="padding:6px;">备注</th><th style="padding:6px;"></th></tr></thead><tbody>';
+  html += '<thead><tr style="background:#eff6ff;text-align:left;"><th style="padding:6px;">提单</th><th style="padding:6px;">柜号</th><th style="padding:6px;">编号</th><th style="padding:6px;">色号</th><th style="padding:6px;">规格</th><th style="padding:6px;">数量</th><th style="padding:6px;">到港日期</th><th>到港时间</th><th>到港港口</th><th>转港港口</th><th style="padding:6px;">牌子</th><th style="padding:6px;">备注</th><th style="padding:6px;"></th></tr></thead><tbody>';
   transitImportRows.forEach(function(it, idx){
     html += '<tr style="border-top:1px solid #e5e7eb;">';
     html += '<td style="padding:4px;"><input data-ti="blNo" data-i="' + idx + '" value="' + esc(it.blNo) + '" style="width:110px;padding:4px;border:1px solid #d1d5db;border-radius:6px;"></td>';
@@ -127,6 +133,9 @@ function renderTransitImportPreview(){
     html += '<td style="padding:4px;"><input data-ti="spec" data-i="' + idx + '" value="' + esc(it.spec) + '" style="width:90px;padding:4px;border:1px solid #d1d5db;border-radius:6px;"></td>';
     html += '<td style="padding:4px;"><input data-ti="qty" data-i="' + idx + '" type="number" value="' + esc(it.qty) + '" style="width:70px;padding:4px;border:1px solid #d1d5db;border-radius:6px;"></td>';
     html += '<td style="padding:4px;"><input data-ti="eta" data-i="' + idx + '" value="' + esc(it.eta) + '" style="width:100px;padding:4px;border:1px solid #d1d5db;border-radius:6px;"></td>';
+    for(const k of ['etaTime','destinationPort','transshipmentPort']){
+      html+='<td><input style="width:125px" data-ti="'+k+'" data-i="'+idx+'" value="'+esc(it[k])+'"></td>';
+    }
     html += '<td style="padding:4px;"><input data-ti="brand" data-i="' + idx + '" value="' + esc(it.brand) + '" style="width:70px;padding:4px;border:1px solid #d1d5db;border-radius:6px;"></td>';
     html += '<td style="padding:4px;"><input data-ti="remark" data-i="' + idx + '" value="' + esc(it.remark) + '" style="width:120px;padding:4px;border:1px solid #d1d5db;border-radius:6px;"></td>';
     html += '<td style="padding:4px;"><button type="button" data-ti-del="' + idx + '" style="padding:4px 8px;border:1px solid #fecaca;background:#fee2e2;color:#b91c1c;border-radius:6px;cursor:pointer;">删</button></td>';
@@ -166,14 +175,15 @@ window.importTransitExcel = async function(){
     var rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
     if(!rows.length) return alert("Excel 没有数据行");
 
-    var lastBl = "", lastContainer = "", lastEta = "";
+    var lastBl = "", lastContainer = "";
     var parsed = [];
     var skipped = 0;
     for(var i = 0; i < rows.length; i++){
       var item = rowFromExcel(rows[i]);
+      if(item.blNo&&item.blNo!==lastBl)lastContainer="";
       if(item.blNo) lastBl = item.blNo; else item.blNo = lastBl;
       if(item.containerNo) lastContainer = item.containerNo; else item.containerNo = lastContainer;
-      if(item.eta) lastEta = item.eta; else item.eta = lastEta;
+
       if(!item.code){ skipped++; continue; }
       if(item.color != null) item.color = String(item.color).trim();
       item.spec = normalizeSpec(item.spec);
@@ -205,6 +215,14 @@ window.confirmTransitImport = async function(){
     if(!lines.length) return alert("没有可导入的行");
     if(!confirm("确认导入在途？\n共 " + lines.length + " 行\n写入后才会出现在在途列表。")) return;
     lines.forEach(item=>{item.spec=normalizeSpec(item.spec);});
+    lines.forEach((item,i)=>{
+      try{
+        Object.assign(item,validateRoute({...item,eta:excelDate(item.eta)}));
+        if(item.eta||item.destinationPort||item.transshipmentPort){
+          item.etaSource="Excel 导入";item.etaUpdatedAt=serverTimestamp();
+        }
+      }catch(e){throw Error('第 '+(i+1)+' 行：'+e.message)}
+    });
     await saveManifest(lines);
     alert("成功导入 "+lines.length+" 行");
     {
@@ -240,6 +258,8 @@ window.addTransitManual = async function(){
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp()
     };
+    Object.assign(item,validateRoute({...item,eta:excelDate(item.eta)}));
+    if(item.eta){item.etaSource='手动新增';item.etaUpdatedAt=serverTimestamp()}
     await addDoc(collection(db, "in_transit"), item);
     alert("已新增\n同一柜号可继续新增其他型号");
     ["tm_code", "tm_color", "tm_spec", "tm_remark", "tm_qty"].forEach(function(id){
@@ -398,7 +418,7 @@ window.exportTransit = async function(){
         "规格": normalizeSpec(item.spec) || item.spec || "",
         "数量": Number(item.qty || 0),
         "状态": item.status || "在途",
-        "预计到港": fmtEta(item.eta),
+        "预计到港日期": fmtEta(item.eta),"到港时间": item.etaTime||"","到港港口":item.destinationPort||"","转港港口":item.transshipmentPort||"","到港信息更新":bangkokTime(item.etaUpdatedAt),"到港来源":item.etaSource||"",
         "备注": item.remark || "",
         "预定": fmtRes(item.reservations),
         "吸水率": item.absorption || "",

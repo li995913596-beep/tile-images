@@ -1,10 +1,11 @@
+import {routeText,bill,portGroup,summary,bangkokTime} from './transit_arrival.js?v=1226p';
 /**
  * 前台：在途货物 — 按提单分组表格
  * 预计到港中文；色号不被长日期刷屏；顶部常驻过期说明
  */
 import { db } from "./firebase.js";
 import {
-  collection, getDocs, query, limit
+  collection, query, where, onSnapshot
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
 
 function $(id){ return document.getElementById(id); }
@@ -20,37 +21,6 @@ function fmtTime(v){
     if(isNaN(d.getTime())) return "";
     return d.getFullYear() + "-" + pad2(d.getMonth()+1) + "-" + pad2(d.getDate()) + " " + pad2(d.getHours()) + ":" + pad2(d.getMinutes());
   } catch(e){ return ""; }
-}
-
-function fmtEtaCN(eta){
-  if(eta == null || eta === "") return "";
-  if(Object.prototype.toString.call(eta) === "[object Date]" && !isNaN(eta.getTime())){
-    return eta.getFullYear() + "年" + (eta.getMonth()+1) + "月" + eta.getDate() + "日";
-  }
-  var s = String(eta).trim();
-  if(!s) return "";
-  var d = null;
-  if(/^\d+(\.\d+)?$/.test(s)){
-    var n = Number(s);
-    if(n > 20000 && n < 80000){
-      d = new Date(Date.UTC(1899, 11, 30) + Math.round(n) * 86400000);
-    }
-  }
-  if(!d){
-    var m = s.match(/^(\d{4})[-\/年.](\d{1,2})[-\/月.](\d{1,2})/);
-    if(m) d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  }
-  if(!d){
-    var t = Date.parse(s);
-    if(!isNaN(t)) d = new Date(t);
-  }
-  if(!d || isNaN(d.getTime())){
-    if(/年.*月.*日/.test(s)) return s;
-    return s.length > 24 ? s.slice(0, 16) : s;
-  }
-  var lang = (window.I18N && window.I18N.getLang && window.I18N.getLang()) || "zh";
-  if(lang === "zh") return d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日";
-  return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
 }
 
 function fmtColor(c){
@@ -114,13 +84,6 @@ function getUpdatedMs(v){
   } catch(e){ return 0; }
 }
 
-async function loadAll(){
-  var snap = await getDocs(query(collection(db, "in_transit"), limit(2000)));
-  var list = [];
-  snap.forEach(function(d){ list.push(Object.assign({ id: d.id }, d.data())); });
-  return list;
-}
-
 function statusOk(item, status){
   var st = item.status || "在途";
   if(status === "active") return st === "在途" || st === "已到港";
@@ -129,33 +92,21 @@ function statusOk(item, status){
   return st === status;
 }
 function itemBlob(item){
-  return [item.code, item.spec, item.color, item.containerNo, item.blNo]
+  return [item.code, item.spec, item.color, item.containerNo, item.blNo,bill(item.blNo),item.destinationPort,item.transshipmentPort]
     .map(function(x){ return String(x || "").toLowerCase(); }).join(" ");
 }
 function filterList(list){
   var status = ($("tStatus") && $("tStatus").value) || "active";
   var kw = (($("tSearch") && $("tSearch").value) || "").trim().toLowerCase();
-  var byStatus = list.filter(function(item){ return statusOk(item, status); });
-  if(!kw) return byStatus;
-  var hit = byStatus.filter(function(item){ return itemBlob(item).indexOf(kw) >= 0; });
-  var containers = {};
-  hit.forEach(function(item){
-    var cn = String(item.containerNo || "").trim();
-    if(cn) containers[cn] = true;
-  });
-  if(!Object.keys(containers).length) return hit;
-  return byStatus.filter(function(item){
-    var cn = String(item.containerNo || "").trim();
-    if(cn && containers[cn]) return true;
-    return itemBlob(item).indexOf(kw) >= 0;
-  });
+  const port=$('tPort').value;
+  return list.filter(it=>statusOk(it,status)&&(!port||portGroup(it.destinationPort)===port)&&(!kw||itemBlob(it).includes(kw)));
 }
 
 function groupByBL(list){
   var order = [];
-  var map = {};
+  var map = Object.create(null);
   list.forEach(function(item){
-    var bl = (item.blNo && String(item.blNo).trim()) ? String(item.blNo).trim() : tt("transit.noBl");
+    var bl = bill(item.blNo)||tt("transit.noBl");
     if(!map[bl]){ map[bl] = []; order.push(bl); }
     map[bl].push(item);
   });
@@ -183,7 +134,7 @@ function renderStaleBanner(list){
     var st = item.status || "在途";
     if(st !== "在途" && st !== "已到港") return;
     hasActive = true;
-    var t = getUpdatedMs(item.updatedAt);
+    var t = getUpdatedMs(item.etaUpdatedAt||item.updatedAt);
     if(t && (!oldest || t < oldest)) oldest = t;
   });
   if(!hasActive || !oldest){
@@ -207,13 +158,11 @@ function renderGroups(list){
   var filtered = filterList(list);
   renderStaleBanner(filtered);
   var groups = groupByBL(filtered);
-  var etaByBL = {};
-  var updatedByBL = {};
-  list.forEach(function(item){
-    var bl = (item.blNo && String(item.blNo).trim()) ? String(item.blNo).trim() : tt("transit.noBl");
-    if(item.eta && !etaByBL[bl]) etaByBL[bl] = item.eta;
-    var u = fmtTime(item.updatedAt);
-    if(u && (!updatedByBL[bl] || u > updatedByBL[bl])) updatedByBL[bl] = u;
+  const lookup=new Map();
+  list.filter(r=>statusOk(r,$('tStatus').value)).forEach(it=>{
+    const key=bill(it.blNo)||tt("transit.noBl");
+    if(!lookup.has(key))lookup.set(key,[]);
+    lookup.get(key).push(it);
   });
   if(!groups.length){
     box.innerHTML = '<div class="empty">' + tt("msg.noTransit") + '</div>';
@@ -226,30 +175,19 @@ function renderGroups(list){
     var items = g.items;
     var containers = {};
     items.forEach(function(it){ containers[it.containerNo || "-"] = true; });
-    var eta = etaByBL[g.blNo] || "";
-    if(!eta){
-      for(var i = 0; i < items.length; i++){
-        if(items[i].eta){ eta = items[i].eta; break; }
-      }
-    }
-    var updated = updatedByBL[g.blNo] || "";
-    if(!updated){
-      for(var j = 0; j < items.length; j++){
-        var u2 = fmtTime(items[j].updatedAt);
-        if(u2 && (!updated || u2 > updated)) updated = u2;
-      }
-    }
-    var etaCN = fmtEtaCN(eta);
+    const scope=lookup.get(g.blNo)||items;
+    const etaCN=summary(scope);
+    const updated=scope.map(r=>bangkokTime(r.etaUpdatedAt||r.updatedAt)).sort().at(-1);
     var sec = document.createElement("div");
     sec.className = "bl-section";
-    var open = gi === 0;
+    var open = gi === 0||!!$('tSearch').value.trim()||!!$('tPort').value||expanded.has(g.blNo);
     var head = document.createElement("div");
     head.className = "bl-head" + (open ? " open" : "");
     head.innerHTML =
       '<span class="bl-toggle">' + (open ? "▼" : "▶") + "</span>" +
       '<span class="bl-title">' + tt("transit.bl") + " " + esc(g.blNo) + "</span>" +
       '<span class="bl-meta">' + tt("transit.meta", { c: Object.keys(containers).length, n: items.length }) + "</span>" +
-      (etaCN ? '<span class="bl-eta">' + tt("transit.eta") + esc(etaCN) + "</span>" : "") +
+      (etaCN ? '<span class="bl-eta">' + esc(etaCN) + "</span>" : "") +
       (updated ? '<span class="bl-updated">' + tt("transit.updated") + esc(updated) + "</span>" : "");
     var body = document.createElement("div");
     body.className = "bl-body";
@@ -259,7 +197,7 @@ function renderGroups(list){
     table.innerHTML =
       "<thead><tr>" +
       "<th>" + tt("col.container") + "</th><th>" + tt("col.model") + "</th><th>" + tt("col.color") + "</th><th>" + tt("col.spec") + "</th>" +
-      '<th class="col-qty">' + tt("col.qty") + "</th><th>" + tt("col.status") + "</th><th>" + tt("col.remark") + "</th><th>" + tt("col.booked") + "</th>" +
+      '<th class="col-qty">' + tt("col.qty") + "</th><th>预计到港 · 港口</th><th>" + tt("col.status") + "</th><th>" + tt("col.remark") + "</th><th>" + tt("col.booked") + "</th>" +
       "</tr></thead>";
     var tbody = document.createElement("tbody");
     var lastContainer = null;
@@ -275,14 +213,16 @@ function renderGroups(list){
       var tr = document.createElement("tr");
       if(showC) tr.className = "row-new-container";
       tr.innerHTML =
-        '<td class="td-cno">' + (showC ? esc(cNo || "-") : "") + "</td>" +
+        '<td class="td-cno">' + esc(cNo || "-") + "</td>" +
         '<td class="td-code">' + esc(item.code || "") + "</td>" +
         "<td>" + esc(fmtColor(item.color)) + "</td>" +
         "<td>" + esc(item.spec || "") + "</td>" +
         '<td class="td-qty">' + qtyPill(item.qty) + "</td>" +
+        '<td class="route-cell">'+esc(routeText(item))+'<small>'+esc([bill(item.blNo)!==item.blNo?item.blNo:'',item.etaSource,bangkokTime(item.etaUpdatedAt)].filter(Boolean).join(' · '))+'</small></td>'+
         "<td>" + statusBadge(item.status) + "</td>" +
         '<td class="td-remark">' + esc(item.remark || "") + "</td>" +
         '<td class="td-res">' + (resHtml || "") + "</td>";
+      Array.from(tr.cells).forEach((cell,i)=>cell.dataset.title=table.tHead.rows[0].cells[i].textContent);
       tbody.appendChild(tr);
     });
     table.appendChild(tbody);
@@ -293,37 +233,44 @@ function renderGroups(list){
     head.onclick = function(){
       var isOpen = body.style.display !== "none";
       body.style.display = isOpen ? "none" : "block";
+      if(isOpen)expanded.delete(g.blNo);else expanded.add(g.blNo);
       head.classList.toggle("open", !isOpen);
       head.querySelector(".bl-toggle").textContent = isOpen ? "▶" : "▼";
     };
   });
 }
 
-var cache = [];
-async function refresh(){
-  var box = $("tResult");
-  if(box) box.innerHTML = '<div class="empty">' + tt("msg.loading") + '</div>';
-  try {
-    cache = await loadAll();
+var cache=[];
+const expanded=new Set();
+let unsubscribe,mode='';
+function refresh(){
+  const st=$("tStatus").value;
+  const next=st==="all"?'all':st==="history"?'history':'active';
+  if(mode===next&&unsubscribe){renderGroups(cache);return}
+  if(unsubscribe)unsubscribe();
+  cache=[];mode=next;
+  const box=$("tResult");box.textContent=tt("msg.loading");
+  const ref=collection(db,'in_transit');
+  const q=mode==='all'?ref:query(ref,where('status','in',mode==='history'?['已入库','取消']:['在途','已到港']));
+  unsubscribe=onSnapshot(q,snap=>{
+    cache=snap.docs.map(d=>({...d.data(),id:d.id}));
     renderGroups(cache);
-  } catch(e){
-    console.error(e);
-    if(box) box.innerHTML = '<div class="empty" style="color:#b91c1c;">' + tt("msg.loadFail") + '：' + ((e && e.message) || e) + "</div>";
-  }
+  },err=>{mode='';box.textContent=tt("msg.loadFail")+'：'+err.message});
 }
 function boot(){
   if($("tBtnSearch")) $("tBtnSearch").onclick = function(){ renderGroups(cache); };
   if($("tBtnAll")) $("tBtnAll").onclick = function(){
     if($("tSearch")) $("tSearch").value = "";
     if($("tStatus")) $("tStatus").value = "active";
-    renderGroups(cache);
+    $("tPort").value="";refresh();
   };
   if($("tSearch")){
     $("tSearch").addEventListener("keydown", function(e){
       if(e.key === "Enter") renderGroups(cache);
     });
   }
-  if($("tStatus")) $("tStatus").onchange = function(){ renderGroups(cache); };
+  $("tStatus").onchange=refresh;
+  $("tPort").onchange=()=>renderGroups(cache);
   refresh();
 }
 window.addEventListener("tile-lang-change", function(){ if(cache && cache.length) renderGroups(cache); });

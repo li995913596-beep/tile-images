@@ -5,7 +5,7 @@ import { db } from "./firebase.js";
 import {
   doc, serverTimestamp, collection, getDocs, query, limit, writeBatch
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-import { renderAdminList as _renderAdminList } from "https://cdn.jsdelivr.net/gh/li995913596-beep/tile-images@a7bada2d9e9882e0960eca890472bc2faa534503/js/transit_render.js";
+import { renderAdminList as _renderAdminList } from "./transit_render.js?v=1226p";
 
 async function updateByIds(ids, fields){
   if(!ids.length) return;

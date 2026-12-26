@@ -4,7 +4,7 @@ import './admin_pack.js?v=20261216a';
 import './admin_reserve_time.js?v=20261216a';
 import './stock_admin.js';
 import './out_from_plan.js?v=20261218b';
-import './admin_log_tools.js?v=20261226a';
+import './admin_log_tools.js?v=1226p';
 import './admin_reconcile.js?v=20261216a';
 import './transit_inbound.js?v=20261216a';
 import './stock_backup.js?v=20261218b';

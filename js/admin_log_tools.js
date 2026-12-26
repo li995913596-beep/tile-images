@@ -83,7 +83,7 @@ function renderLogPage(){
         "<td style='padding:8px 10px;'>" + esc(l.qty) + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.warehouse || "") + "</td>" +
         "<td style='padding:8px 10px;'>" + esc(l.customer || "") + "</td>" +
-      "<td style='padding:8px;font-size:12px;min-width:200px;'>"+esc(comparison(l))+"<br>"+esc([l.source,l.containerNo && !String(l.customer||"").includes(l.containerNo)?l.containerNo:""].filter(Boolean).join(" · "))+"</td>"+
+      "<td style='padding:8px;font-size:12px;min-width:200px;'>"+esc(l.type==='到港更新'?[l.blNo,l.description].join(' · '):comparison(l))+"<br>"+esc([l.source,l.containerNo && !String(l.customer||"").includes(l.containerNo)?l.containerNo:""].filter(Boolean).join(" · "))+"</td>"+
         "<td style='padding:8px 10px;'>" + btn + "</td></tr>";
     });
   }
@@ -196,7 +196,7 @@ function enhanceLogPage(){
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
       <input id="logSearch" placeholder="筛选已加载的编号、色号、仓库、客户、柜号" style="flex:1;min-width:200px">
       <select id="logType" aria-label="操作类型" style="padding:7px;border:1px solid #d1d5db;border-radius:8px">
-      <option value="">全部类型</option><option>入库</option><option>出库</option><option>留货</option><option>取消留货</option><option>撤销</option><option>调入</option><option>调出</option><option>修改留货</option><option>盘点</option></select>
+      <option value="">全部类型</option><option>入库</option><option>出库</option><option>留货</option><option>取消留货</option><option>撤销</option><option>调入</option><option>调出</option><option>修改留货</option><option>盘点</option><option>到港更新</option></select>
       <button type="button" id="logExport">导出当前结果</button>
     </div>
     <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:780px">
@@ -464,7 +464,7 @@ function boot(){
           l.fromFree == null ? "" : l.fromFree,
           l.fromReserve == null ? "" : l.fromReserve,
           row.after == null ? "" : row.after,
-          l.warehouse || "", l.customer || "", l.source || "", l.containerNo || "", comparison(l), l.undone?"是":""
+          l.warehouse || "", l.customer || "", l.source || "", l.containerNo || "", l.type==="到港更新"?[l.blNo,l.description].join(" · "):comparison(l), l.undone?"是":""
         ]);
       });
       var csv = rows.map(function(r){
