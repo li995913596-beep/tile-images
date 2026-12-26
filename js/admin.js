@@ -10,4 +10,4 @@ import './transit_inbound.js?v=20261216a';
 import './stock_backup.js?v=20261218b';
 import './stock_import.js';
 import './grout.js?v=20261216a';
-import './admin_v2.js?v=2612v2';
+import './admin_v2.js?v=2612find';

@@ -14,6 +14,14 @@ const whSelect=id=>`<select id="${id}" aria-label="收货仓库">${at('moveTo').
 const docs=async(name,...terms)=>(await getDocsFromServer(query(collection(db,name),...terms))).docs.map(r=>({id:r.id,data:r.data()}));
 const names=code=>[...new Set([code,code.toLowerCase(),code.toUpperCase()])];
 let supply=[];
+import {inventoryLookup} from './inventory_lookup.js?v=2612find';
+const createLookup=()=>inventoryLookup(
+ ()=>read('current','salesSnapshot'),
+ since=>docs('inventory',where('lastUpdate','>=',since)),
+ codes=>docs('inventory',where('code','in',codes)),
+ ()=>docs('inventory')
+);
+let lookup=createLookup();
 const menu=at('vSidebar');
 at('vMenu').onclick=()=>menu.classList.add('opened');
 at('vShade').onclick=()=>menu.classList.remove('opened');
@@ -75,7 +83,7 @@ at('vRecent').onclick=async()=>{
  }catch(e){at('vActivity').textContent=e.message}
 };
 function searchForm(area,target,note){
- at(target).innerHTML=`<p>${note}</p><form class="vLine" id="${area}Lookup"><input required placeholder="输入完整编号" id="${area}Code"><button>查询</button></form><div id="${area}Results"></div>`;
+ at(target).innerHTML=`<p>${note}</p><form class="vLine" id="${area}Lookup"><input required placeholder="${area==='stock'?'编号、色号、规格或仓库':'输入完整编号'}" id="${area}Code"><button>查询</button></form><div id="${area}Results"></div>`;
  at(area+'Lookup').onsubmit=async e=>{
   e.preventDefault();
   const code=val(area+'Code'),out=at(area+'Results'),v=revision;
@@ -83,7 +91,7 @@ function searchForm(area,target,note){
   out.textContent='查询中…';
   try{
    const back=area==='back';
-   const matches=await docs(back?'logs':'inventory',where('code','in',names(code)),...(back?[where('type','==','出库')]:[]));
+   const matches=area==='stock'?await lookup(code):await docs(back?'logs':'inventory',where('code','in',names(code)),...(back?[where('type','==','出库')]:[]));
    if(v!==revision||val(area+'Code')!==code)return;
    if(back)return showSales(out,matches);
    const rows=matches.filter(r=>!r.data.hidden);
@@ -103,7 +111,7 @@ function searchForm(area,target,note){
  };
  at(area+'Code').oninput=()=>at(area+'Results').replaceChildren();
 }
-searchForm('stock','tab_stock','实际库存 = 可售库存 + 客户留货。按仓库、色号分别显示，单位为箱。');
+searchForm('stock','tab_stock','支持部分编号，如输入 3610。实际库存 = 可售库存 + 客户留货。按仓库、色号分别显示，单位为箱。');
 searchForm('count','tab_count','填写仓库实点总箱数，含客户留货。仅调整可售，低于留货时停止。');
 searchForm('back','vBack','输入商品编号查原出库，按客户、日期、仓库选择。仅登记实际收到的完好退砖，旧退货需先查历史日志。');
 at('vFind').onsubmit=e=>{
@@ -205,7 +213,7 @@ at('truckSave').onclick=()=>guard(async()=>{
 });
 onAuthStateChanged(auth,user=>{
  if(!user){
-  invalidate();clearTruck();at('vActivity').textContent='暂无本次操作';
+  lookup=createLookup();invalidate();clearTruck();at('vActivity').textContent='暂无本次操作';
   menu.classList.remove('opened');
   for(const id of ['stockCode','backCode','countCode','vQuery','vSupplyCode'])at(id).value='';
  }
