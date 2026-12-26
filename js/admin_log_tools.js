@@ -70,7 +70,7 @@ function renderLogPage(){
       var l = row.data;
       var time = l.timestamp && l.timestamp.toDate ? l.timestamp.toDate().toLocaleString() : "";
       var undone = l.undone ? "（已撤销）" : "";
-      var canUndo = (l.before || (l.type==='出库' && l.fromFree===l.qty)) && !l.undone && !l.containerNo && !l.transitId && /^(出库|入库|留货|取消留货|修改留货)$/.test(l.type || "");
+      var canUndo = !l.returnOf && !l.customerReturnQty && (l.before || (l.type==='出库' && l.fromFree===l.qty)) && !l.undone && !l.containerNo && !l.transitId && /^(出库|入库|留货|取消留货|修改留货)$/.test(l.type || "");
       var btn = canUndo
         ? "<button type='button' data-undo='" + esc(row.id) + "' style='padding:4px 10px;border:1px solid #fca5a5;background:#fef2f2;color:#b91c1c;border-radius:6px;cursor:pointer;font-size:12px;'>撤销</button>"
         : "<span style='font-size:12px;color:#94a3b8;'>" + (undone || "-") + "</span>";

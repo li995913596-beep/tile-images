@@ -58,6 +58,7 @@ window.showTab = (name) => {
   document.querySelectorAll(".tab").forEach(t => t.style.display="none");
   const el = $("tab_"+name);
   if(el) el.style.display="block";
+  window.dispatchEvent(new CustomEvent('admin-tab',{detail:name}));
   if(name==="stats") setTimeout(()=>{ if(typeof runSalesStats==="function") runSalesStats("month"); }, 50);
 };
 
@@ -104,7 +105,7 @@ function initTabs(){
   buildReservePage();
   buildLogPage();
   buildStatsPage();
-  window.showTab("in");
+  window.showTab("home");
   window.dispatchEvent(new Event("admin-ready"));
 }
 
@@ -159,8 +160,8 @@ function editPanelHtml(id, i){
 function buildInPage(){
   const tab_in = $("tab_in");
   if(!tab_in) return;
-  tab_in.innerHTML = `<h3>入库 / 修改信息</h3><p style="font-size:13px;color:#666;margin:0 0 8px;">搜索后可直接改编号、规格、色号、仓库。改编号/色号/仓库会自动换记录，库存和留货保留。</p><input id="in_search" placeholder="搜索编号"><button onclick="searchIn()">搜索</button><div id="in_result"></div>
-  <h4 style="margin-top:25px;">新增库存</h4>
+  tab_in.innerHTML = `<h3>库存资料维护</h3><p style="font-size:13px;color:#666;margin:0 0 8px;">日常收货请使用入库管理。改编号/色号/仓库会自动换记录，库存和留货保留。</p><input id="in_search" placeholder="搜索编号"><button onclick="searchIn()">搜索</button><div id="in_result"></div>
+  <h4 style="margin-top:25px;">新增库存资料</h4>
   <div>编号</div><input id="new_code"><div>规格</div><input id="new_spec"><div>色号</div><input id="new_color">
   <div>仓库</div><input id="new_warehouse" placeholder="自动转小写"><div>每箱片数（可空）</div><input id="new_piecesPerBox" type="number">
   <div>数量（箱）</div><input id="new_qty" type="number" step="0.01"><br><br><button onclick="addNewStock()">新增</button>`;

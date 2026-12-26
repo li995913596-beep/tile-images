@@ -1,5 +1,6 @@
 import {db,auth} from './firebase.js';
 import {collection,doc,getDocFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import {returnPatch} from './stock_v2.js?v=2612v2';
 import {check} from './stock_engine.js';
 import {prepare,writeBatchState} from './stock_batch.js';
 
@@ -26,21 +27,26 @@ export async function guard(fn) {
   }
   finally { running=false; }
 }
-export async function submit(lines,{title='请核对数量',token=newToken(),undo=null,approve}={}) {
+export async function submit(lines,{title='请核对数量',token=newToken(),undo=null,sale=null,approve}={}) {
   check(auth.currentUser,'请先登录');
   const actor=auth.currentUser.uid;
+  check(!undo?.data?.returnOf&&!undo?.data?.customerReturnQty,'已关联退货，请核对原出库，不可单独撤销');
   const batch=prepare(lines,token);
+  check(Boolean(sale)===batch.logs.some(l=>!!l.returnOf),'请核对原出库');
   const ok=approve ? await approve(batch) : await review(title,batch.summary,'确认提交 '+lines.length+' 条');
   if(!ok) return false;
   check(auth.currentUser?.uid===actor,"登录已改变，请重新操作");
   await runTransaction(db,async tx=>{
     const ref=(table,id)=>doc(db,table,id);
+    const source=sale&&ref('logs',sale.id);
+    const patch=sale&&returnPatch((await tx.get(source)).data(),sale,batch.logs);
     await writeBatchState({
       read:async (t,id)=>(await tx.get(ref(t,id))).data() ?? null,
       put:(t,id,d)=>tx.set(ref(t,id),d),
       patch:(t,id,d)=>tx.update(ref(t,id),d),
       remove:(t,id)=>tx.delete(ref(t,id))
     },batch,undo,serverTimestamp());
+    if(source)tx.update(source,patch);
   });
   for(const k of seen.keys()) if(batch.originals.has(k.slice(k.indexOf(':')+1))) seen.delete(k);
   window.dispatchEvent(new CustomEvent('inventory-changed',{detail:batch.logs}));
