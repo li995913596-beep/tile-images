@@ -32,17 +32,17 @@ export async function onRequestPost(context) {
   if (ua) headers.set("user-agent", ua.slice(0, 300));
   const auth = request.headers.get("authorization");
   if (auth && auth.startsWith("Bearer ") && auth.length < 4096) {
-    void auth;
+    headers.set("authorization", auth);
   }
   const secret = context.env?.ASSISTANT_PROXY_SECRET || "";
   const eo = request.eo || {};
-  const clientIp = eo.clientIp || request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "";
+  const clientIp = trustedIp(request);
   if (secret && clientIp) {
     headers.set("x-xn-proxy-secret", secret);
     headers.set("x-xn-client-ip", clientIp);
     const region = [eo.geo?.countryName, eo.geo?.regionName, eo.geo?.cityName]
       .filter(Boolean).join(" · ").slice(0, 80);
-    if (region) headers.set("x-xn-client-region", region);
+    if (region && /^[ -~]+$/.test(region)) headers.set("x-xn-client-region", region);
   }
 
   let upstream;
@@ -65,4 +65,14 @@ export async function onRequestPost(context) {
       "x-content-type-options": "nosniff",
     },
   });
+}
+
+function trustedIp(request) {
+  const ip = String(request.eo?.clientIp || "").trim();
+  return /^[a-fA-F0-9.:]{3,45}$/.test(ip) ? ip : "";
+}
+// Connectivity check only. Never return IPs, credentials or create access records.
+export function onRequestGet({ request, env }) {
+  const ok = !!trustedIp(request) && !!env?.ASSISTANT_PROXY_SECRET;
+  return new Response(null,{status:ok?204:503,headers:{"cache-control":"no-store"}});
 }

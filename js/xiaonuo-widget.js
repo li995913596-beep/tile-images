@@ -6,7 +6,7 @@
 // Device id only (no IP blocking). Clear-cache bypass is a known limit.
 (function(){
   if (window.__xnAccess) return; window.__xnAccess = true;
-  var API = "/api/assistant";
+  var API = location.hostname.endsWith(".xyz") ? "https://noble-assistant.noble-kyson.workers.dev/api" : "/api/assistant";
   var deviceId = "";
   try {
     deviceId = localStorage.getItem("xn_device_id") || "";
@@ -75,12 +75,12 @@
       var tm = ctl ? setTimeout(function(){ ctl.abort(); }, timeoutMs) : null;
       return fetch(url, { method: "POST", headers: headers, keepalive: true,
         body: payload, signal: ctl ? ctl.signal : undefined })
-        .then(function(r){ if (tm) clearTimeout(tm); return r.json(); });
+        .then(function(r){ if (tm) clearTimeout(tm); if(!r.ok) throw Error("visit"); return r.json(); });
     }
     if (API.indexOf("/api/assistant") === 0) {
       return post(DIRECT + "/visit", 2500).catch(function(){ return post(API + "/visit", 0); });
     }
-    return post(API + "/api/visit", 0);
+    return post(API + "/visit", 0);
   }).then(function(d){
     if (d && d.blocked) {
       try { localStorage.setItem("xn_blocked", "1"); } catch(e) {}
@@ -98,7 +98,7 @@
   // Admin backend: no Xiaonuo floating tab there (capacity tab only, below).
   if (/admin\.html$/.test(location.pathname)) return;
   if (window.__xiaonuoWidget) return; window.__xiaonuoWidget = true;
-  var API = "/api/assistant";
+  var API = location.hostname.endsWith(".xyz") ? "https://noble-assistant.noble-kyson.workers.dev/api" : "/api/assistant";
   var host = document.createElement("div");
   host.style.cssText = "position:fixed;right:0;top:45%;z-index:2147483000;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif";
   var root = host.attachShadow({mode:"open"});
@@ -165,7 +165,7 @@
   function fmtEta(eta){var p=eta.split("-");return Number(p[1])+"月"+Number(p[2])+"日";}
   function loadAll(){
     if(loaded)return; loaded=true;
-    fetch(API+"/api/all").then(function(r){return r.json();}).then(function(d){
+    fetch(API+"/all").then(function(r){return r.json();}).then(function(d){
       allBox.innerHTML="";
       d.groups.forEach(function(g){
         var byCode={};
@@ -239,7 +239,7 @@
     var c=code.value.trim();
     if(!c){result.style.display="block";result.textContent="先输入编号，比如 NB6600。";copyBtn.style.display="none";code.focus();return;}
     result.style.display="block";result.textContent="查一下…";copyBtn.style.display="none";
-    fetch(API+"/api/ask?q="+encodeURIComponent(c)).then(function(r){return r.json();})
+    fetch(API+"/ask?q="+encodeURIComponent(c)).then(function(r){return r.json();})
       .then(function(d){result.textContent=d.answer;copyBtn.style.display="block";copyBtn.textContent="复制结果";})
       .catch(function(){result.textContent="网络有点问题，再点一次试试。";});
   }
