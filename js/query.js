@@ -1,12 +1,4 @@
-import {usingD1} from './d1_store.js?v=d1r28';
-import { db } from "./firebase.js?v=d1r28";
-import {
-  collection,
-  getDocsFromServer as getDocs,
-  query,
-  limit,
-  startAfter
-} from "./d1_store.js?v=d1r28";
+import {readInventory,clearInventoryCache} from './public_inventory.js?v=cnlive28a';
 
 /** 规格统一：600*1200*9.0 -> 600x1200（去掉厚度，* 改 x） */
 function normalizeSpec(s){
@@ -50,152 +42,37 @@ function formatPackLine(item){
   return parts.length ? parts.join(" · ") : "";
 }
 
-/* ================= 本地缓存：少读 Firebase ================= */
-/** 有效 8 小时；存在 localStorage，关页面还在。打开页不自动拉库，第一次搜索才读。 */
-const CACHE_TTL_MS = 8 * 60 * 60 * 1000;
-const CACHE_KEY = (usingD1?"d1:":"firebase:")+"tile_inv_d1_query.js";
-let invCache = null;
-let invLoading = null;
-
-function toIso(v){
-  if(v == null || v === "") return null;
-  try {
-    if(v.toDate) return v.toDate().toISOString();
-    if(typeof v === "string") return v;
-    if(typeof v === "number") return new Date(v).toISOString();
-    return null;
-  } catch(e){ return null; }
-}
-
-function serializeItems(items){
-  return (items || []).map(function(item){
-    var o = {};
-    Object.keys(item).forEach(function(k){
-      if(k === "lastUpdate") return;
-      o[k] = item[k];
-    });
-    if(Array.isArray(item.reservedList)){
-      o.reservedList = item.reservedList.map(function(r){
-        if(!r) return r;
-        return {
-          customer: r.customer || "",
-          qty: Number(r.qty || 0),
-          at: toIso(r.at) || r.at || null
-        };
-      });
-    }
-    return o;
-  });
-}
-
-function loadLocalCache(){
-  try {
-    var raw = localStorage.getItem(CACHE_KEY);
-    if(!raw) return null;
-    var obj = JSON.parse(raw);
-    if(!obj || !Array.isArray(obj.items) || !obj.loadedAt) return null;
-    if((Date.now() - Number(obj.loadedAt)) >= CACHE_TTL_MS) return null;
-    return { items: obj.items, loadedAt: Number(obj.loadedAt) };
-  } catch(e){
-    console.warn("读取本地库存缓存失败", e);
-    return null;
+window.clearInventoryCache = clearInventoryCache;
+let activeQuery=0;
+const setStatus=message=>{
+  const el=document.getElementById('stockAsOf');
+  if(el)el.textContent=message;
+};
+async function getInventory(force,request){
+  setStatus('正在核对实时库存…');
+  showReserveOverdueBanner([]);
+  const rows=await readInventory(force);
+  if(request!==activeQuery)return [];
+  const items=[];
+  for(const item of rows){
+    const {total,detail}=getReserveInfo(item);
+    if(Number(item.stock)===0 && !total)continue;
+    items.push({...item,_id:item.key,reserved:total,reserveDetail:detail,
+      _code:String(item.code||'').toLowerCase(),
+      _spec:normalizeSpec(item.spec||'').toLowerCase(),
+      _color:String(item.color||'').toLowerCase(),
+      _warehouse:String(item.warehouse||'').toLowerCase(),
+      _fullId:item.key.toLowerCase()});
   }
-}
-
-function saveLocalCache(items, loadedAt){
-  try {
-    var payload = JSON.stringify({
-      loadedAt: loadedAt,
-      items: serializeItems(items)
-    });
-    localStorage.setItem(CACHE_KEY, payload);
-  } catch(e){
-    console.warn("写入本地库存缓存失败（可能超容量）", e);
-    try { localStorage.removeItem(CACHE_KEY); } catch(e2){}
-  }
-}
-
-function ensureMemoryCache(){
-  if(invCache && (Date.now() - invCache.loadedAt) < CACHE_TTL_MS) return invCache;
-  var local = loadLocalCache();
-  if(local){
-    invCache = local;
-    return invCache;
-  }
-  return null;
-}
-
-async function fetchAllInventory(){
-  const pageSize = 500;
-  const maxPages = 40;
-  let lastDoc = null;
-  const items = [];
-  for (let pages = 0; pages < maxPages; pages++) {
-    const qAll = lastDoc
-      ? query(collection(db, "inventory"), limit(pageSize), startAfter(lastDoc))
-      : query(collection(db, "inventory"), limit(pageSize));
-    const snap = await getDocs(qAll);
-    if (snap.empty) break;
-    snap.forEach(docSnap => {
-      const item = docSnap.data();
-      if (item.hidden) return;
-      const { total, detail } = getReserveInfo(item);
-      if(Number(item.stock)===0 && !total) return;
-      items.push({
-        ...item,
-        _id: docSnap.id,
-        reserved: total,
-        reserveDetail: detail,
-        _code: String(item.code || "").toLowerCase(),
-        _spec: normalizeSpec(item.spec || "").toLowerCase(),
-        _color: String(item.color || "").toLowerCase(),
-        _warehouse: String(item.warehouse || "").toLowerCase(),
-        _fullId: String(docSnap.id).toLowerCase()
-      });
-    });
-    lastDoc = snap.docs[snap.docs.length - 1];
-    if (snap.size < pageSize) break;
-  }
+  setStatus('库存核对时间 '+new Date().toLocaleString());
+  showReserveOverdueBanner(items);
   return items;
 }
-
-function stamp(hit){
-  const el=document.getElementById('stockAsOf');
-  if(el) el.textContent='库存读取时间 '+new Date(hit.loadedAt).toLocaleString()+' · 缓存 8 小时，发货前请手动刷新核实';
-  return hit.items;
-}
-window.addEventListener('storage',e=>{if(e.key===CACHE_KEY) invCache=null;});
-async function getInventory(force){
-  if(!force){
-    var hit = ensureMemoryCache();
-    if(hit) return stamp(hit);
-  }
-  if(invLoading) return invLoading;
-  invLoading = (async () => {
-    try {
-      const items = await fetchAllInventory();
-      const loadedAt = Date.now();
-      invCache = { items, loadedAt };
-      saveLocalCache(items, loadedAt);
-      console.log("库存缓存已更新，共", items.length, "条，本地有效约", (CACHE_TTL_MS / 3600000), "小时");
-      try { showReserveOverdueBanner(items); } catch(e){ console.warn(e); }
-      return stamp(invCache);
-    } finally {
-      invLoading = null;
-    }
-  })();
-  return invLoading;
-}
-
-window.clearInventoryCache = function(){
-  invCache = null;
-  try { localStorage.removeItem(CACHE_KEY); } catch(e){}
-};
 
 function parseReserveAt(at){
   if(at == null || at === "") return null;
   try {
-    if(at.toDate) return at.toDate();
+    if(Array.isArray(at._stockTime))return new Date(at._stockTime[0]*1000+at._stockTime[1]/1e6);
     var d = new Date(at);
     return isNaN(d.getTime()) ? null : d;
   } catch(e){ return null; }
@@ -255,21 +132,20 @@ function showReserveOverdueBanner(items){
 window.searchData = async function(){
   const searchInput = document.getElementById("searchInput");
   const resultDiv = document.getElementById("result");
-  console.log("searchData 开始执行");
+  const request=++activeQuery;
   const raw = searchInput.value.trim();
   const keyword = raw.toLowerCase();
   resultDiv.innerHTML = "";
   if (!raw) {
+    setStatus("");
     resultDiv.innerHTML = tt("msg.needKeyword");
     return;
   }
-  const hasCache = !!ensureMemoryCache();
-  resultDiv.innerHTML = hasCache
-    ? "<div style='padding:8px 4px;color:#94a3b8;font-size:13px;'>" + tt("msg.searching") + "</div>"
-    : "<div style='padding:8px 4px;color:#94a3b8;font-size:13px;'>" + tt("msg.firstLoad") + "</div>";
+  resultDiv.textContent=tt('msg.searching');
   let list = [];
   try {
-    const all = await getInventory(false);
+    const all = await getInventory(false,request);
+    if(request!==activeQuery)return;
     const kwSpec = normalizeSpec(raw).toLowerCase();
     list = all.filter(item =>
       item._fullId.includes(keyword) ||
@@ -280,7 +156,8 @@ window.searchData = async function(){
       item._warehouse.includes(keyword)
     );
   } catch (e) {
-    console.error("搜索失败:", e);
+    if(request!==activeQuery)return;
+    setStatus('未能核实实时库存，请重新查询');
     resultDiv.innerHTML = tt("msg.searchFail");
     return;
   }
@@ -375,6 +252,11 @@ function startQueries(){
   const resultDiv = document.getElementById("result");
   if (btnSearch) btnSearch.addEventListener("click", window.searchData);
   if (searchInput) {
+    searchInput.addEventListener('input',()=>{
+      ++activeQuery;
+      resultDiv.innerHTML='';
+      setStatus('');
+    });
     searchInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -384,34 +266,28 @@ function startQueries(){
   }
   if (btnRefresh) {
     btnRefresh.addEventListener("click", async () => {
+      const request=++activeQuery;
       if (searchInput) searchInput.value = "";
       if (resultDiv) {
         resultDiv.innerHTML = "<div style='padding:16px;color:#666;font-size:14px;'>" + tt("msg.refreshing") + "</div>";
       }
       try {
-        const items = await getInventory(true);
+        const items = await getInventory(true,request);
+        if(request!==activeQuery)return;
         if (resultDiv) {
           resultDiv.innerHTML = "<div style='padding:16px;color:#16a34a;font-size:14px;'>" + tt("msg.refreshed", { n: items.length }) + "</div>";
         }
       } catch (e) {
-        console.error(e);
+        if(request!==activeQuery)return;
+        setStatus('未能核实实时库存，请重新查询');
         if (resultDiv) {
           resultDiv.innerHTML = "<div style='padding:16px;color:#b91c1c;font-size:14px;'>" + tt("msg.refreshFail") + "</div>";
         }
       }
     });
   }
-  try {
-    var localHit = ensureMemoryCache();
-    if(localHit) showReserveOverdueBanner(localHit.items);
-  } catch(e){ console.warn(e); }
-  window.addEventListener("tile-lang-change", function(){
-    try {
-      var hit = ensureMemoryCache();
-      if(hit) showReserveOverdueBanner(hit.items);
-    } catch(e){}
-    if(searchInput && searchInput.value.trim()) window.searchData();
+  window.addEventListener('tile-lang-change',()=>{
+    if(searchInput && searchInput.value.trim())window.searchData();
   });
-  console.log("query.js ready v20260902a: i18n + local 8h cache");
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",startQueries);else startQueries();

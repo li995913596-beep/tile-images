@@ -14,20 +14,11 @@ function packLine(item){
   return parts.join(" · ");
 }
 // Only connect after an explicit query.
-let cache;
 async function inventory(){
-  const {db}=await import('./firebase.js?v=d1r28');
-  const {usingD1,collection,getDocs,query,limit}=await import('./d1_store.js?v=d1r28');
-  const ref=collection(db,'inventory');
-  if(usingD1 && cache && Number.isSafeInteger(cache.rev)){
-    // Reuse this page's rows only if the server revision still matches.
-    const check=await getDocs(query(ref,limit(1)));
-    if(check._rev===cache.rev)return cache.items;
-  }
-  const snap=await getDocs(ref);
+  const {readInventory}=await import('./public_inventory.js?v=cnlive28a');
+  const rows=await readInventory();
   const items=[];
-  snap.forEach(function(d){
-    var item = d.data() || {};
+  rows.forEach(function(item){
     if(item.hidden) return;
     var list = Array.isArray(item.reservedList) ? item.reservedList : [];
     var reserved = list.reduce(function(s, r){ return s + Number((r && r.qty) || 0); }, 0);
@@ -42,7 +33,6 @@ async function inventory(){
       _warehouse: String(item.warehouse || "").toLowerCase()
     }));
   });
-  if(usingD1)cache={rev:snap._rev,items};
   return items;
 }
 function render(list){
