@@ -32,6 +32,26 @@ function switchOutMode(mode){
 
 
 let rows=[], original='', token='';
+let previewSerial=0, inFlight=null, pasteTimer, submitting=false;
+function cancelPreview(){
+  clearTimeout(pasteTimer);pasteTimer=null;
+  ++previewSerial;
+  inFlight=null;
+  const btn=$('opf_btn_parse');
+  if(btn){btn.disabled=submitting;btn.textContent='识别预览'}
+}
+async function lookupOnly(code){
+  let timer;
+  try{
+    return await Promise.race([searchStock(code),new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(new Error('查询超时，请重新识别')),15000);
+    })]);
+  }finally{clearTimeout(timer)}
+}
+function showReadError(e){
+  const why=e.code==='resource-exhausted'||/quota exceeded/i.test(e.message)?'查询额度不足，请稍后再试':e.message;
+  alert('未能完成预览，本次识别未扣货。\n'+why);
+}
 const selected=row=>row.candidates.find(c=>c.id===row.id)?.data;
 const changed=(row,d)=>!d||!exact(row.item,d)||+row.qty!==+row.item.qty;
 const nameKey=s=>String(s||'').trim();
@@ -121,14 +141,22 @@ function render() {
     if(d){inv.title=stockText(d);compact();}
     const reset=id=>{Object.assign(row,{id,index:-1,first:false,confirmed:false});render();};
     inv.onchange=()=>reset(inv.value);
-    tr.querySelector('.lookup').onclick=()=>guard(async()=>{
+    const lookup=tr.querySelector('.lookup');
+    lookup.onclick=async()=>{
+      if(lookup.disabled||submitting)return;
+      const serial=previewSerial;
+      lookup.disabled=true;
+      try{
       const code=prompt('输入部分编号、色号、规格或仓库',it.code);
       if(!code?.trim()) return;
-      const list=await searchStock(code.trim());
+      const list=await lookupOnly(code.trim());
+      if(serial!==previewSerial||!rows.includes(row)||submitting||!lookup.isConnected)return;
       check(list.length,'未找到该编号，已保留原选择');
       row.candidates=list;
       reset('');
-    });
+      }catch(e){if(serial===previewSerial)showReadError(e)}
+      finally{lookup.disabled=false}
+    };
     held.add(new Option('仅可售','-1'));
     const holds=d?rowsOf(d,'preview'):[];
     holds.forEach((r,j)=>{
@@ -173,25 +201,45 @@ function render() {
   });
   totals();
 }
-window.opfParsePreview=()=>guard(async()=>{
-  original=val('opf_text');
-  rows=[];render();
-  const plan=parsePlan(original);
-  check(plan.items.length,'没有识别到明细，请检查编号和数量');
-  for(const k of ['customer','pay','account']) $('opf_'+k).value=plan[k];
-  const cache=new Map();
-  const pending=[];
-  for(const item of plan.items) {
-    if(!cache.has(item.code)) cache.set(item.code,await searchStock(item.code));
-    const candidates=cache.get(item.code);
-    pending.push({item,candidates,id:pick(item,candidates),qty:item.qty,index:-1,first:false});
-  }
-  check(original===val('opf_text'),'计划已更改，请重新识别');
-  rows=pending;
-  token=newToken();
-  render();
-});
+// Preview is read-only. A paste and the button share one pending lookup.
+window.opfParsePreview=()=>{
+  clearTimeout(pasteTimer);pasteTimer=null;
+  const text=val('opf_text');
+  if(submitting)return;
+  if(inFlight?.text===text)return inFlight.task;
+  cancelPreview();
+  const serial=previewSerial;
+  const active=()=>serial===previewSerial&&val('opf_text')===text;
+  original='';token='';rows=[];render();
+  const btn=$('opf_btn_parse');
+  btn.disabled=true;btn.textContent='识别中…';
+  const task=Promise.resolve().then(async()=>{
+    if(!active())return;
+    const plan=parsePlan(text);
+    check(plan.items.length,'没有识别到明细，请检查编号和数量');
+    const cache=new Map(),pending=[];
+    for(const item of plan.items){
+      if(!cache.has(item.code))cache.set(item.code,await lookupOnly(item.code));
+      if(!active())return;
+      const candidates=cache.get(item.code);
+      pending.push({item,candidates,id:pick(item,candidates),qty:item.qty,index:-1,first:false});
+    }
+    if(!active())return;
+    for(const k of ['customer','pay','account'])$('opf_'+k).value=plan[k];
+    original=text;token=newToken();rows=pending;render();
+  }).catch(e=>{
+    if(active()){rows=[];token='';original='';render();showReadError(e)}
+  }).finally(()=>{if(serial===previewSerial)cancelPreview()});
+  inFlight={text,task};
+  return task;
+};
 window.opfConfirmOut=()=>guard(async()=>{
+  check(!inFlight&&!submitting&&token,'请先完成识别预览');
+  clearTimeout(pasteTimer);pasteTimer=null;
+  submitting=true;
+  const input=$('opf_text'),parse=$('opf_btn_parse'),confirm=$('opf_btn_confirm');
+  input.readOnly=true;parse.disabled=confirm.disabled=true;
+  try{
   check(original===val('opf_text') && rows.length,'请重新识别计划');
   const customer=val('opf_customer'), pay=val('opf_pay'), account=val('opf_account');
   check(customer,'请填写客户');
@@ -209,7 +257,10 @@ window.opfConfirmOut=()=>guard(async()=>{
       }};
   });
   if(await submit(lines,{token,approve:approvePlan})){
-    rows=[];render();$('opf_text').value='';alert('整单出库完成');
+    rows=[];original='';token='';render();input.value='';alert('整单出库完成');
+  }
+  }finally{
+    submitting=false;input.readOnly=false;parse.disabled=false;totals();
   }
 });
 function buildPlanPanelHtml(){
@@ -250,8 +301,20 @@ function enhanceOutTab(){
     "<div id='outPanelPlan' style='display:none;'>" + buildPlanPanelHtml() + "</div>";
   tab.dataset.opfEnhanced = "1";
   rows=[];original='';token='';
-  $('opf_text').onpaste=()=>setTimeout(()=>{if(val('opf_text'))window.opfParsePreview()},0);
-  $('opf_text').oninput=()=>{if(rows.length){rows=[];render();}};
+  cancelPreview();
+  $('opf_text').oninput=event=>{
+    if(submitting)return;
+    const pasted=event?.inputType==='insertFromPaste'||pasteTimer!=null;
+    cancelPreview();pasteTimer=null;
+    original='';token='';
+    if(rows.length){rows=[];render()}
+    if(pasted&&val('opf_text'))schedulePaste();
+  };
+  function schedulePaste(){
+    clearTimeout(pasteTimer);pasteTimer=null;
+    pasteTimer=setTimeout(()=>{pasteTimer=null;if(!submitting&&val('opf_text'))window.opfParsePreview()},0);
+  }
+  $('opf_text').onpaste=()=>{if(!submitting)schedulePaste()};
   $('opf_customer').oninput=()=>{
     rows.forEach(row=>{row.index=-1;row.first=false;});
     render();
