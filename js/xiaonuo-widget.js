@@ -6,7 +6,7 @@
 // Device id only (no IP blocking). Clear-cache bypass is a known limit.
 (function(){
   if (window.__xnAccess) return; window.__xnAccess = true;
-  var API = location.hostname.endsWith(".xyz") ? "https://noble-assistant.noble-kyson.workers.dev/api" : "/api/assistant";
+  var API = "/api/assistant";
   var deviceId = "";
   try {
     deviceId = localStorage.getItem("xn_device_id") || "";
@@ -34,7 +34,20 @@
       function finish(t){ if (!done) { done = true; clearTimeout(timer); resolve(t || ""); } }
       import("https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js").then(function(appMod){
         var apps = appMod.getApps();
-        if (!apps.length) return finish("");
+        if (!apps.length) {
+          // Admin module scripts may init Firebase after this widget runs;
+          // poll briefly instead of giving up (account was always empty).
+          var tries = 0;
+          var iv = setInterval(function(){
+            tries++;
+            var a2 = appMod.getApps();
+            if (a2.length) { clearInterval(iv); apps = a2; proceed(); }
+            else if (tries >= 20) { clearInterval(iv); finish(""); }
+          }, 250);
+          return;
+        }
+        proceed();
+        function proceed(){
         return import("https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js").then(function(authMod){
           var auth = authMod.getAuth(apps[0]);
           if (auth.currentUser) return auth.currentUser.getIdToken().then(finish).catch(function(){ finish(""); });
@@ -44,17 +57,30 @@
             else finish("");
           });
         });
+        }
       }).catch(function(){ finish(""); });
     });
   }
   window.__xnToken = token;
-  token(700).then(function(t){
+  token(/admin\.html$/.test(location.pathname) ? 6000 : 2500).then(function(t){
     var headers = { "content-type": "application/json" };
-    if(t && location.hostname.endsWith(".xyz"))headers.authorization="Bearer "+t;
-    return fetch(API + "/visit", {
-      method: "POST", headers: headers, keepalive: true,
-      body: JSON.stringify({ deviceId: deviceId, page: location.pathname })
-    }).then(function(r){ return r.json(); });
+    if (t) headers.authorization = "Bearer " + t;
+    var payload = JSON.stringify({ deviceId: deviceId, page: location.pathname });
+    // Direct to workers.dev first so the server sees the real visitor IP;
+    // via the EdgeOne proxy it only sees the proxy node (SG/HK/US).
+    // Mainland direct usually fails -> fall back to the same-domain proxy.
+    var DIRECT = "https://noble-assistant.noble-kyson.workers.dev/api";
+    function post(url, timeoutMs){
+      var ctl = (window.AbortController && timeoutMs) ? new AbortController() : null;
+      var tm = ctl ? setTimeout(function(){ ctl.abort(); }, timeoutMs) : null;
+      return fetch(url, { method: "POST", headers: headers, keepalive: true,
+        body: payload, signal: ctl ? ctl.signal : undefined })
+        .then(function(r){ if (tm) clearTimeout(tm); return r.json(); });
+    }
+    if (API.indexOf("/api/assistant") === 0) {
+      return post(DIRECT + "/visit", 2500).catch(function(){ return post(API + "/visit", 0); });
+    }
+    return post(API + "/api/visit", 0);
   }).then(function(d){
     if (d && d.blocked) {
       try { localStorage.setItem("xn_blocked", "1"); } catch(e) {}
@@ -72,7 +98,7 @@
   // Admin backend: no Xiaonuo floating tab there (capacity tab only, below).
   if (/admin\.html$/.test(location.pathname)) return;
   if (window.__xiaonuoWidget) return; window.__xiaonuoWidget = true;
-  var API = location.hostname.endsWith(".xyz") ? "https://noble-assistant.noble-kyson.workers.dev/api" : "/api/assistant";
+  var API = "/api/assistant";
   var host = document.createElement("div");
   host.style.cssText = "position:fixed;right:0;top:45%;z-index:2147483000;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif";
   var root = host.attachShadow({mode:"open"});
@@ -139,7 +165,7 @@
   function fmtEta(eta){var p=eta.split("-");return Number(p[1])+"月"+Number(p[2])+"日";}
   function loadAll(){
     if(loaded)return; loaded=true;
-    fetch(API+"/all").then(function(r){return r.json();}).then(function(d){
+    fetch(API+"/api/all").then(function(r){return r.json();}).then(function(d){
       allBox.innerHTML="";
       d.groups.forEach(function(g){
         var byCode={};
@@ -213,7 +239,7 @@
     var c=code.value.trim();
     if(!c){result.style.display="block";result.textContent="先输入编号，比如 NB6600。";copyBtn.style.display="none";code.focus();return;}
     result.style.display="block";result.textContent="查一下…";copyBtn.style.display="none";
-    fetch(API+"/ask?q="+encodeURIComponent(c)).then(function(r){return r.json();})
+    fetch(API+"/api/ask?q="+encodeURIComponent(c)).then(function(r){return r.json();})
       .then(function(d){result.textContent=d.answer;copyBtn.style.display="block";copyBtn.textContent="复制结果";})
       .catch(function(){result.textContent="网络有点问题，再点一次试试。";});
   }
@@ -542,19 +568,23 @@
   }
   function deviceCard(d){
     var isNew = !d.note && (Date.now() - d.first_seen < 86400000);
-    var title = d.note ? esc(d.note) : esc(d.model || "未知设备");
+    var title = d.note ? esc(d.note) : esc(d.model || "未知设备") + ' <span style="color:#dc2626;font-size:12px">未备注，点下面备注名字认人</span>';
     var tags = "";
     if (isNew) tags += '<span style="background:#dc2626;color:#fff;border-radius:8px;padding:1px 8px;font-size:11px;margin-left:6px">新设备</span>';
     if (d.blocked) tags += '<span style="background:#141414;color:#e6c65c;border-radius:8px;padding:1px 8px;font-size:11px;margin-left:6px">已拉黑</span>';
     if (d.device_id === window.__xnDeviceId) tags += '<span style="background:#e0f2fe;color:#0369a1;border-radius:8px;padding:1px 8px;font-size:11px;margin-left:6px">本机</span>';
     var meta = [d.model, d.os, d.browser].filter(Boolean).join(" · ");
+    var proxyIp = /^(43\.(174|168|146|153|154|155|156|157|158|159)\.|43\.17[0-9]\.)/.test(d.last_ip || "");
+    var ipLine = proxyIp
+      ? "IP " + esc(d.last_ip) + "（代理节点，非访客地区，靠备注认人）"
+      : "IP " + esc(d.last_ip || "—") + (d.last_region ? "（" + esc(d.last_region) + "）" : "");
     return '<div style="border:1px solid ' + (isNew ? "#fca5a5" : "#e5e7eb") + ';background:' +
       (isNew ? "#fef2f2" : "#fff") + ';border-radius:10px;padding:12px 14px;margin:10px 0">' +
       '<div style="font-size:16px;font-weight:700">' + title + tags + '</div>' +
       '<div style="color:#475569;font-size:13px;margin-top:5px;line-height:1.7">' +
       (meta ? esc(meta) + "<br>" : "") +
       "首次 " + fmt(d.first_seen) + " · 最后 " + fmt(d.last_seen) + " · 共进 " + d.visits + " 次<br>" +
-      "IP " + esc(d.last_ip || "—") + (d.last_region ? "（" + esc(d.last_region) + "）" : "") +
+      ipLine +
       (d.account ? "<br>登录账号 " + esc(d.account) : "") + "</div>" +
       '<div style="margin-top:9px;display:flex;gap:8px;flex-wrap:wrap">' +
       '<button data-act="note" data-id="' + esc(d.device_id) + '" style="padding:6px 14px;border:1px solid #c9a227;background:#fff;color:#8a6d1f;border-radius:8px;cursor:pointer">备注名字</button>' +
@@ -568,14 +598,18 @@
     var devices = d.devices || [];
     var recent = (d.recent || []).slice(0, 20).map(function(v){
       return '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;color:#475569">' +
-        "<span>" + fmt(v.ts) + "</span><span>" + esc(v.page) + "</span><span>" + esc(v.ip) + "</span></div>";
+        "<span>" + fmt(v.ts) + "</span><span>" + esc(v.note || v.account || "未备注") + "</span><span>" + esc(v.page) + "</span><span>" + esc(v.ip) + "</span></div>";
     }).join("");
     sec.innerHTML = '<h3 style="margin:4px 0 2px">访问记录</h3>' +
+      '<p style="color:#64748b;font-size:12px;margin:0 0 6px">每 30 秒自动刷新 · 最后更新 ' + fmt(Date.now()) +
+      ' <button id="xn-access-refresh" style="margin-left:8px;padding:3px 12px;border:1px solid #c9a227;background:#fff;color:#8a6d1f;border-radius:8px;cursor:pointer">立即刷新</button></p>' +
       '<p style="color:#64748b;font-size:13px;margin:0 0 6px">今天共进 ' + (today.visits || 0) + " 次 · " +
       (today.devices || 0) + " 台设备 · 累计 " + devices.length + " 台设备（记录保留 180 天）</p>" +
       '<p style="color:#94a3b8;font-size:12px;margin:0">红色的是 24 小时内第一次出现、还没备注的新设备。拉黑只认设备，不拉 IP。</p>' +
       devices.map(deviceCard).join("") +
       '<h4 style="margin:18px 0 4px">最近访问</h4>' + recent;
+    var rb = sec.querySelector("#xn-access-refresh");
+    if (rb) rb.onclick = function(){ load(sec, true); };
     sec.querySelectorAll("button[data-act]").forEach(function(btn){
       btn.onclick = function(){
         var id = btn.dataset.id, act = btn.dataset.act;
@@ -594,11 +628,15 @@
       };
     });
   }
-  function load(sec){
-    sec.innerHTML = '<p style="color:#64748b">加载访问记录…</p>';
+  function load(sec, silent){
+    if (!silent) sec.innerHTML = '<p style="color:#64748b">加载访问记录…</p>';
     authFetch("/api/access").then(function(d){ render(sec, d); })
-      .catch(function(){ sec.innerHTML = '<p style="color:#dc2626">加载失败：确认已登录后台，刷新页面再试。</p>'; });
+      .catch(function(){ if (!silent) sec.innerHTML = '<p style="color:#dc2626">加载失败：确认已登录后台，刷新页面再试。</p>'; });
   }
+  setInterval(function(){
+    var sec = document.getElementById("tab_access");
+    if (sec && sec.style.display !== "none" && !document.hidden) load(sec, true);
+  }, 30000);
   function show(){
     document.querySelectorAll(".tab").forEach(function(t){ t.style.display = "none"; });
     var sec = document.getElementById("tab_access");
