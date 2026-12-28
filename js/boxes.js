@@ -1,11 +1,11 @@
 /**
  * 纸箱库存：顶部 📦 进入；可查看；编辑需口令（默认 8888，后台可改）
  */
-import { db } from "./firebase.js?v=d1r28";
+import { db } from "./firebase.js?v=rel28";
 import {
   collection, doc, getDocs, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
   serverTimestamp, query, limit
-} from "./d1_store.js?v=d1r28";
+} from "./d1_store.js?v=rel28";
 
 function $(id){ return document.getElementById(id); }
 

@@ -19,7 +19,7 @@ async function readInventory(n,after) {
   if(!Number.isSafeInteger(page.rev)||page.rev<0||typeof page.more!=='boolean'||
      !Array.isArray(page.rows)||page.rows.length>n||(!page.rows.length&&page.more))throw Error('bad page');
   for(const row of page.rows) {
-    if(row.c!=='inventory'||!row.k||!row.d||row.d.hidden||!Array.isArray(row.d.reservedList))throw Error('bad row');
+    if(row.c!=='inventory'||!row.k||!row.d||row.d.hidden||!(Array.isArray(row.d.reservedList)||Number.isFinite(Number(row.d.reserved))))throw Error('bad row');
   }
   return page;
 }
@@ -45,9 +45,9 @@ export async function onRequestPost({request}){
       if(version!==undefined&&version!==page.rev)throw Error('stock changed during read');
       version=page.rev;
       for(const {k,d} of page.rows) {
-        const {code,spec,warehouse,color,stock,piecesPerBox,boxWeight,packaging,reservedList}=d;
-        items.push({key:k,code,spec,warehouse,color,stock,piecesPerBox,boxWeight,packaging,
-          reservedList:reservedList.map(({customer,qty,quantity,at})=>({customer,qty:qty??quantity,at}))});
+        const {code,spec,warehouse,color,stock,piecesPerBox,boxWeight,packaging,reserved,reservedList}=d;
+        const total=Number.isFinite(Number(reserved))?Number(reserved):(reservedList||[]).reduce((n,r)=>n+Number(r.qty??r.quantity??0),0);
+        items.push({key:k,code,spec,warehouse,color,stock,piecesPerBox,boxWeight,packaging,reserved:total,reservedList:[]});
       }
       if(!page.more)return reply({rev:version,items});
       const k=page.rows[page.rows.length-1].k;

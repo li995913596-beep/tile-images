@@ -1,4 +1,4 @@
-import {balances,check,describe,fingerprint,key,label,round} from './stock_engine.js?v=d1r28';
+import {balances,check,describe,fingerprint,key,label,round} from './stock_engine.js?v=rel28';
 
 // A batch is immutable after preview. Firestore retries must never silently re-price a plan.
 export function prepare(lines, token) {
@@ -30,7 +30,7 @@ export function prepare(lines, token) {
       (extra.returned?' · 扣 '+extra.reserveCustomer+' 留货 '+extra.fromReserve:'')+
       '\n'+describe(old)+' → '+describe(next));
   }
-  check(result.size+transit.size+logs.length+1<=480,'本次明细太多，请分批操作，尚未写入');
+  check(result.size+transit.size+logs.length+1<=1600,'本次明细太多，请分批操作，尚未写入');
   return {token,originals,result,transit,logs,summary:summary.join('\n\n')};
 }
 

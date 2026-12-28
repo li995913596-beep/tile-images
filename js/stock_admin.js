@@ -1,6 +1,6 @@
-import {searchStock} from './admin_lookup.js?v=d1r28';
-import {check,balances,quantity,describe,label,round,wh,key,issue,shift,changeHold,reverse} from './stock_engine.js?v=d1r28';
-import {at,val,read,guard,submit,displayed} from './stock_store.js?v=d1r28';
+import {searchStock} from './admin_lookup.js?v=rel28';
+import {check,balances,quantity,describe,label,round,wh,key,issue,shift,changeHold,reverse} from './stock_engine.js?v=rel28';
+import {at,val,read,guard,submit,displayed} from './stock_store.js?v=rel28';
 
 const run=fn=>(...args)=>guard(()=>fn(...args));
 const opt=id=>val(id)?quantity(val(id)):null;

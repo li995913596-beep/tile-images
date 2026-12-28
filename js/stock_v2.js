@@ -1,4 +1,4 @@
-import {balances,check,quantity,key,wh,round,fingerprint} from './stock_engine.js?v=d1r28';
+import {balances,check,quantity,key,wh,round,fingerprint} from './stock_engine.js?v=rel28';
 const norm=v=>String(v??'').trim().toUpperCase();
 const size=v=>norm(v).replace(/\s+/g,'').replace(/[×＊*]/g,'X');
 const safe=v=>v&&!/['"<>&/\\\u0000-\u001f]/.test(v);

@@ -15,13 +15,13 @@ function packLine(item){
 }
 // Only connect after an explicit query.
 async function inventory(){
-  const {readInventory}=await import('./public_inventory.js?v=cnlive28a');
+  const {readInventory}=await import('./public_inventory.js?v=rel28');
   const rows=await readInventory();
   const items=[];
   rows.forEach(function(item){
     if(item.hidden) return;
     var list = Array.isArray(item.reservedList) ? item.reservedList : [];
-    var reserved = list.reduce(function(s, r){ return s + Number((r && r.qty) || 0); }, 0);
+    var reserved = Number.isFinite(Number(item.reserved)) ? Number(item.reserved) : list.reduce(function(s, r){ return s + Number((r && r.qty) || 0); }, 0);
     var detail = list.filter(function(r){ return r && (r.customer || r.qty); }).map(function(r){
       return (r.customer || "未填客户") + "(" + Number(r.qty || 0) + ")";
     }).join("、");

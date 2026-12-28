@@ -1,4 +1,4 @@
-import {key,round,balances} from './stock_engine.js?v=d1r28';
+import {key,round,balances} from './stock_engine.js?v=rel28';
 
 export function impact(l) {
   if(l.before && l.after) return {free:round(l.after.free-l.before.free),held:round(l.after.held-l.before.held)};

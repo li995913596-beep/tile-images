@@ -1,4 +1,4 @@
-import {readInventory,clearInventoryCache} from './public_inventory.js?v=cnlive28a';
+import {readInventory,clearInventoryCache} from './public_inventory.js?v=rel28';
 
 /** 规格统一：600*1200*9.0 -> 600x1200（去掉厚度，* 改 x） */
 function normalizeSpec(s){
@@ -17,7 +17,7 @@ function tt(key, vars){
 /* 汇总留货数量 + 客户明细 */
 function getReserveInfo(item){
   const list = Array.isArray(item.reservedList) ? item.reservedList : [];
-  const total = list.reduce((s, r) => s + Number(r.qty || 0), 0);
+  const total = Number.isFinite(Number(item.reserved)) ? Number(item.reserved) : list.reduce((s, r) => s + Number(r.qty || 0), 0);
   const detail = list
     .filter(r => r && (r.customer || r.qty))
     .map(r => {

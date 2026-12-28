@@ -1,15 +1,15 @@
-import {excelDate,validateRoute,bangkokTime} from './transit_arrival.js?v=d1r28';
-import {saveManifest,transitRows} from './stock_transit_store.js?v=d1r28';
+import {excelDate,validateRoute,bangkokTime} from './transit_arrival.js?v=rel28';
+import {saveManifest,transitRows} from './stock_transit_store.js?v=rel28';
 /**
  * 后台在途管理 — 按提单分组表格
  * 1A 柜号只在同柜首行  2B 默认只展开第一个提单  3A+B 数量加粗+浅绿底
  */
-import { auth, db } from "./firebase.js?v=d1r28";
+import { auth, db } from "./firebase.js?v=rel28";
 import {
   collection, doc, getDocs, addDoc, updateDoc, deleteDoc,
   query, limit, serverTimestamp
-} from "./d1_store.js?v=d1r28";
-import { renderAdminList } from "./transit_status.js?v=d1r28";
+} from "./d1_store.js?v=rel28";
+import { renderAdminList } from "./transit_status.js?v=rel28";
 
 function $(id){ return document.getElementById(id); }
 

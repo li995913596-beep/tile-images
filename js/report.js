@@ -1,7 +1,7 @@
-import { db } from "./firebase.js?v=d1r28";
+import { db } from "./firebase.js?v=rel28";
 import {
   collection, getDocs, query, where, orderBy
-} from "./d1_store.js?v=d1r28";
+} from "./d1_store.js?v=rel28";
 
 let barChart = null;
 let pieChart = null;
@@ -128,28 +128,11 @@ window.loadReport = async function(preset){
   if(summaryEl) summaryEl.innerText = tt("msg.loading");
 
   try {
-    const snap = await getDocs(query(
-      collection(db, "logs"),
-      where("timestamp", ">=", start),
-      where("timestamp", "<=", end),
-      orderBy("timestamp", "desc")
-    ));
-    const map = {};
-    let totalQty = 0, totalOrders = 0;
-
-    snap.forEach(d => {
-      const l = d.data();
-      if(l.undone || l.type !== "出库") return;
-      if(whFilter && String(l.warehouse || "").toLowerCase() !== whFilter) return;
-      const code = (l.code || "未知").toString();
-      const qty = Number(l.qty || 0);
-      if(!map[code]) map[code] = { qty: 0, count: 0 };
-      map[code].qty += qty;
-      map[code].count += 1;
-      totalQty += qty;
-      totalOrders += 1;
-    });
-
+    const r=await fetch('https://noble-inventory-live.noble-kyson.workers.dev/ranking',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({start:start.getTime(),end:end.getTime(),wh:whFilter||''})});
+    if(!r.ok)throw Error('统计暂不可用');
+    const map=Object.create(null);
+    let totalQty=0,totalOrders=0;
+    for(const {code,qty,n} of (await r.json()).rows){map[code]={qty,count:n};totalQty+=qty;totalOrders+=n}
     rankedCache = Object.entries(map)
       .map(([code, v]) => ({ code, qty: Number(v.qty.toFixed(4)), count: v.count }));
 

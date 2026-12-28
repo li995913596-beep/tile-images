@@ -1,10 +1,10 @@
-import {searchStock} from './admin_lookup.js?v=d1r28';
+import {searchStock} from './admin_lookup.js?v=rel28';
 // Local UI from admin.js @946e1b1. All stock writes go through stock_store.
-import {remember} from './stock_store.js?v=d1r28';
-import { db, auth } from "./firebase.js?v=d1r28";
+import {remember} from './stock_store.js?v=rel28';
+import { db, auth } from "./firebase.js?v=rel28";
 import {
   collection, getDocs, query, orderBy, where
-} from "./d1_store.js?v=d1r28";
+} from "./d1_store.js?v=rel28";
 import {
   signInWithEmailAndPassword, signOut, onAuthStateChanged
 } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";

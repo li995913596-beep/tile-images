@@ -1,14 +1,14 @@
-import {editArrival} from './arrival_edit.js?v=d1r28';
-import {bill,summary,routeText,bangkokTime} from './transit_arrival.js?v=d1r28';
+import {editArrival} from './arrival_edit.js?v=rel28';
+import {bill,summary,routeText,bangkokTime} from './transit_arrival.js?v=rel28';
 /**
  * 在途后台表格渲染（按提单分组）
  * - 按提单批量改到港时间
  * - 数量样式与主页搜索一致（圆角彩色徽章）
  */
-import { db } from "./firebase.js?v=d1r28";
+import { db } from "./firebase.js?v=rel28";
 import {
   doc, updateDoc, deleteDoc, serverTimestamp, collection, getDocs, query, limit, writeBatch
-} from "./d1_store.js?v=d1r28";
+} from "./d1_store.js?v=rel28";
 
 function $(id){ return document.getElementById(id); }
 

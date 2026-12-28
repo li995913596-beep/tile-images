@@ -14,13 +14,44 @@ export const serverTimestamp=()=>({__nobleNow:true});
 const revive=(_,v)=>Array.isArray(v?._stockTime)?new Timestamp(...v._stockTime):v;
 const id=()=>crypto.randomUUID().replaceAll('-','');
 export const collection=(db,c)=>({c}),doc=(base,c,k)=>{const r=base?.c?{c:base.c,k:c??id()}:{c,k};return {...r,id:r.k}};
+let committing=false;
+const pendingKey='noble-pending-write-v1';
+export async function checkPending(){
+ const req=localStorage.getItem(pendingKey);
+ if(!req)return null;
+ const result=await call('/result',{req});
+ if(result.rev) localStorage.removeItem(pendingKey);
+ return {req,rev:result.rev};
+}
+async function commitOnce(body){
+ if(committing)throw Error('正在提交，请勿重复点击');
+ committing=true;
+ try{
+  const old=localStorage.getItem(pendingKey);
+  if(old){
+   const prior=await checkPending();
+   throw Error(prior?.rev?'前一笔已入账，请刷新后核对':'上一笔结果待核实，请在备份与异常中核对 '+old);
+  }
+  localStorage.setItem(pendingKey,body.req);
+  try{
+   const response=await call('/write',body);
+   if(!response.rev&&!response.duplicate)throw Error('未知结果');
+   localStorage.removeItem(pendingKey);return response;
+  }catch(e){
+   if(e.refused){localStorage.removeItem(pendingKey);throw e}
+   const found=await checkPending().catch(()=>null);
+   if(found?.rev)return found;
+   throw Error('请在备份与异常核对提交结果，勿重提 '+body.req);
+  }
+ }finally{committing=false}
+}
 async function call(path,b={}){
  await auth.authStateReady();
  const headers={'Content-Type':'application/json'};
  if(auth.currentUser)headers.Authorization='Bearer '+await auth.currentUser.getIdToken();
  const resp=await fetch(base+path,{method:'POST',body:JSON.stringify(b),headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(35000)});
  const out=JSON.parse(await resp.text(),revive);
- if(!resp.ok)throw Error(out.error||'无法确认，请刷新核对');
+ if(!resp.ok)throw Object.assign(Error(out.error||'无法确认，请刷新核对'),{refused:(resp.status>=400&&resp.status<500)||out.error==="正在切换数据库，未提交，请稍后刷新核对"});
  return out;
 }
 const versions=new Map(),refKey=r=>r.c+'/'+r.k;
@@ -89,13 +120,13 @@ function transaction(){
   async commit(){
    if(!ops.length)return;
    const body={reads:[...reads.values()],ops,req};
-   let resp=await call('/write',body);
+   let resp=await commitOnce(body);
    if(resp.duplicate){
     const when=new Date(resp.duplicate.ts).toLocaleString('zh-CN',{timeZone:'Asia/Bangkok',hour12:false});
     const items=ops.filter(x=>x.c==='logs'&&x.d?.plan);
     const total=items.reduce((s,x)=>s+Math.round(+x.d.qty*10000),0)/10000;
     if(!confirm('疑似重复出货！'+items[0].d.customerName+'，共 '+total+' 箱。\n上次出库 '+when+'（泰国时间）。\n同一批货确认再扣一次？重复粘贴请取消。'))throw Error('已取消，本次未扣货');
-    resp=await call('/write',{...body,confirm:resp.duplicate});
+    resp=await commitOnce({...body,confirm:resp.duplicate});
    }
    if(!resp.rev)throw Error('请刷新核对是否成功，勿重复提交');
    for(const x of ops)versions.set(refKey(x),x.kind==='delete'?-1:resp.rev);
@@ -118,5 +149,6 @@ export async function sales(project,progress){
  progress('正在保存 '+items.length+' 条业务员数据…');
  await setDoc(curr,{...info,items});return {...info,rows:list.size};
 }
+
 
 

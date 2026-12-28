@@ -2,10 +2,10 @@
  * 文件页：搜索 → 在结果上上传/替换图片（显示现有图片预览）
  * 入库页：删除错误库存
  */
-import { auth, db } from "./firebase.js?v=d1r28";
+import { auth, db } from "./firebase.js?v=rel28";
 import {
   collection, doc, getDocs, getDoc, deleteDoc, query, where, limit
-} from "./d1_store.js?v=d1r28";
+} from "./d1_store.js?v=rel28";
 
 const GH_OWNER = "li995913596-beep";
 const GH_REPO = "tile-images";

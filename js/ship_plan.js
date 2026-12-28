@@ -1,19 +1,19 @@
-import {usingD1} from './d1_store.js?v=d1r28';
+import {usingD1} from './d1_store.js?v=rel28';
 /**
  * 出货计划（后台 tab_ship + 前台 ship.html）
  * 搜索优先用与前台相同的本地 8 小时缓存，尽量不读 Firebase
  * 本系统 stock=可售；留货在 reservedList。可出(不碰留货)=可售
  */
-import { db } from "./firebase.js?v=d1r28";
+import { db } from "./firebase.js?v=rel28";
 import {
   collection, getDocs, query, limit, startAfter
-} from "./d1_store.js?v=d1r28";
+} from "./d1_store.js?v=rel28";
 
 function $(id){ return document.getElementById(id); }
 
 var planLines = [];
 var CACHE_TTL_MS = 8 * 60 * 60 * 1000;
-var CACHE_KEY = (usingD1?"d1:":"firebase:")+"tile_inv_d1_ship_plan.js";
+var CACHE_KEY = (usingD1?"d1:":"firebase:")+"tile_inv_v3_ship_plan.js";
 
 function todayStr(){
   var d = new Date();

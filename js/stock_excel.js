@@ -1,4 +1,4 @@
-import {check,quantity,balances,wh,key,round} from './stock_engine.js?v=d1r28';
+import {check,quantity,balances,wh,key,round} from './stock_engine.js?v=rel28';
 
 export function workbookRows(wb,utils,mode) {
   check(['add','count'].includes(mode),'请选择导入方式');

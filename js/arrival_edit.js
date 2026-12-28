@@ -1,7 +1,7 @@
 
-import {db,auth} from './firebase.js?v=d1r28';
-import {where,collection,doc,getDocsFromServer,query,runTransaction,serverTimestamp} from './d1_store.js?v=d1r28';
-import {bill,refs,arrivalPlan,route,routeKeys,labels,ports,summary,differences} from './transit_arrival.js?v=d1r28';
+import {db,auth} from './firebase.js?v=rel28';
+import {where,collection,doc,getDocsFromServer,query,runTransaction,serverTimestamp} from './d1_store.js?v=rel28';
+import {bill,refs,arrivalPlan,route,routeKeys,labels,ports,summary,differences} from './transit_arrival.js?v=rel28';
 
 let loading=false;
 async function editArrival(bl,containerNo='',refresh=()=>{}){

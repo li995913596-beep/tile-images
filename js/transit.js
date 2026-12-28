@@ -1,12 +1,12 @@
-import {routeText,bill,portGroup,summary,bangkokTime} from './transit_arrival.js?v=d1r28';
+import {routeText,bill,portGroup,summary,bangkokTime} from './transit_arrival.js?v=rel28';
 /**
  * 前台：在途货物 — 按提单分组表格
  * 预计到港中文；色号不被长日期刷屏；顶部常驻过期说明
  */
-import { db } from "./firebase.js?v=d1r28";
+import { db } from "./firebase.js?v=rel28";
 import {
   collection, query, where, onSnapshot
-} from "./d1_store.js?v=d1r28";
+} from "./d1_store.js?v=rel28";
 
 function $(id){ return document.getElementById(id); }
 function tt(key, vars){ return (window.I18N && window.I18N.t(key, vars)) || key; }
@@ -206,7 +206,7 @@ function renderGroups(list){
       var showC = (cNo !== lastContainer);
       lastContainer = cNo;
       var reserves = Array.isArray(item.reservations) ? item.reservations : [];
-      var resHtml = "";
+      var resHtml = Number(item.reserved)>0 ? "留货 "+Number(item.reserved) : "";
       if(reserves.length){
         resHtml = reserves.map(function(r){ return esc(r.customer) + " ×" + (r.qty || 0); }).join("；");
       }

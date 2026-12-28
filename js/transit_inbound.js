@@ -1,9 +1,9 @@
-import {db} from './firebase.js?v=d1r28';
-import {collection,doc,getDocsFromServer,query,where,runTransaction,serverTimestamp} from './d1_store.js?v=d1r28';
-import {val,guard,read,submit,review} from './stock_store.js?v=d1r28';
-import {check,wh,fingerprint} from './stock_engine.js?v=d1r28';
-import {receipt,containerKey as normCn} from './stock_receipts.js?v=d1r28';
-import {transitRows} from './stock_transit_store.js?v=d1r28';
+import {db} from './firebase.js?v=rel28';
+import {collection,doc,getDocsFromServer,query,where,runTransaction,serverTimestamp} from './d1_store.js?v=rel28';
+import {val,guard,read,submit,review} from './stock_store.js?v=rel28';
+import {check,wh,fingerprint} from './stock_engine.js?v=rel28';
+import {receipt,containerKey as normCn} from './stock_receipts.js?v=rel28';
+import {transitRows} from './stock_transit_store.js?v=rel28';
 function $(id){ return document.getElementById(id); }
 
 function normalizeSpec(s){
@@ -198,7 +198,7 @@ window.confirmInboundContainer=()=>guard(async()=>{
 window.markContainerInboundOnly=()=>guard(async()=>{
   const cn=val('inbound_container'),rows=inboundCache;
   check(cn && selected===cn && rows.length,'请先加载整柜明细');
-  check(rows.length<=480,'明细过多，未处理');
+  check(rows.length<=500,'明细过多，未处理');
   if(!await review('仅标记整柜 '+cn+'，不增加库存',rows.map(({item})=>[item.code,item.color,item.qty].join(' · ')).join('\n'),'标记全部 '+rows.length+' 行已入库')) return;
   await runTransaction(db,async tx=>{
     const refs=rows.map(r=>doc(db,'in_transit',r.id));

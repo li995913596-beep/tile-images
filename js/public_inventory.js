@@ -1,6 +1,6 @@
 // Always verify this revision on the server before showing any saved stock.
 const endpoint = location.hostname === 'kysonlovee.site' ? '/api/inventory' : 'https://kysonlovee.site/api/inventory';
-const key='noble:public-inventory:v1';
+const key='noble:public-inventory:v2';
 let memory=null;
 function saved(){
   if(memory)return memory;
@@ -16,9 +16,9 @@ export function clearInventoryCache(){
 }
 function valid(item){
   return typeof item?.code==='string' && typeof item.key==='string' &&
-    item.stock!=null && Number.isFinite(Number(item.stock)) && Array.isArray(item.reservedList);
+    item.stock!=null && Number.isFinite(Number(item.stock)) && (Array.isArray(item.reservedList)||Number.isFinite(Number(item.reserved)));
 }
-export async function readInventory(force=false){
+async function readState(force=false){
   const previous=force?null:saved();
   const url=endpoint+(previous?'?rev='+previous.rev:'');
   const controller=new AbortController();
@@ -39,6 +39,9 @@ export async function readInventory(force=false){
       memory={rev:data.rev,items:data.items};
       try{sessionStorage.setItem(key,JSON.stringify(memory))}catch{}
     }
-    return memory.items;
+    return memory;
   }finally{clearTimeout(timer)}
 }
+
+export async function readInventory(force=false){return (await readState(force)).items;}
+export async function readInventoryState(force=false){const s=await readState(force);return {rev:s.rev,items:s.items};}

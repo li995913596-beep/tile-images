@@ -1,8 +1,8 @@
-import {db,auth} from './firebase.js?v=d1r28';
-import {collection,doc,getDocFromServer,runTransaction,serverTimestamp} from './d1_store.js?v=d1r28';
-import {returnPatch} from './stock_v2.js?v=d1r28';
-import {check} from './stock_engine.js?v=d1r28';
-import {prepare,writeBatchState} from './stock_batch.js?v=d1r28';
+import {db,auth} from './firebase.js?v=rel28';
+import {collection,doc,getDocFromServer,runTransaction,serverTimestamp} from './d1_store.js?v=rel28';
+import {returnPatch} from './stock_v2.js?v=rel28';
+import {check} from './stock_engine.js?v=rel28';
+import {prepare,writeBatchState} from './stock_batch.js?v=rel28';
 
 export const newToken = () => doc(collection(db,'logs')).id;
 export const read = async (id,table='inventory') => (await getDocFromServer(doc(db,table,id))).data() ?? null;
@@ -15,10 +15,12 @@ export function displayed(area,id) {
   check(d,'请重新查询后再操作');
   return d;
 }
-let running=false;
+
 export async function guard(fn) {
-  if(running) return alert('上一笔还在处理中，请稍候');
-  running=true;
+  const button=document.activeElement?.closest?.('button');
+  if(button?.dataset.saving)return;
+  if(button)button.dataset.saving='1';
+
   try { return await fn(); }
   catch(e) {
     const quota=e.code==='resource-exhausted'||/quota exceeded/i.test(e.message);
@@ -26,7 +28,7 @@ export async function guard(fn) {
     alert(quota ? '数据库 额度不足，无法确认操作结果。请勿重复提交。额度恢复后请先核对库存和日志。' :
       '未确认完成，请先核对库存与日志，勿重复操作。\n'+e.message);
   }
-  finally { running=false; }
+  finally{if(button)delete button.dataset.saving}
 }
 export async function submit(lines,{title='请核对数量',token=newToken(),undo=null,sale=null,approve}={}) {
   check(auth.currentUser,'请先登录');
@@ -56,6 +58,7 @@ export async function submit(lines,{title='请核对数量',token=newToken(),und
 
 export function review(title, body, action) {
   return new Promise(resolve=>{
+    if(document.querySelector('dialog.safe[open]'))return resolve(false);
     const box=document.createElement('dialog');
     box.className='safe';
     box.innerHTML='<h3></h3><pre></pre><form method="dialog" class="line"><button value="no" autofocus class="secondary">取消</button><button value="yes"></button></form>';

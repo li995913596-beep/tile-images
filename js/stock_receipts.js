@@ -1,4 +1,4 @@
-import {check,round,quantity,wh,key,balances} from './stock_engine.js?v=d1r28';
+import {check,round,quantity,wh,key,balances} from './stock_engine.js?v=rel28';
 
 export const containerKey=v=>String(v||'').trim().toUpperCase().replace(/[\s\-_.]/g,'');
 export function receipt({id,item},d,warehouse,original) {

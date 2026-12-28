@@ -1,4 +1,4 @@
-import {sales,usingD1} from './d1_store.js?v=d1r28';
+import {sales,usingD1} from './d1_store.js?v=rel28';
 function requireOk(ok, message) { if (!ok) throw new Error(message); }
 function num(v) {
   const n = Number(v ?? 0);
@@ -24,4 +24,4 @@ export function project(rows) {
   return items.sort((a,b)=>a.code.localeCompare(b.code,'zh-CN'));
 }
 
-export async function publish(token,progress=()=>{}){requireOk(token,'请先登录');if(!usingD1)return (await import('./sales_publish_legacy.js?v=d1r28')).publish(token,progress);return sales(project,progress)}
+export async function publish(token,progress=()=>{}){requireOk(token,'请先登录');if(!usingD1)return (await import('./sales_publish_legacy.js?v=rel28')).publish(token,progress);return sales(project,progress)}

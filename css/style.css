@@ -486,3 +486,29 @@ button.btn-secondary{
   box-shadow:none !important;
 }
 
+
+/* ===== 小诺主题/基础样式独立区块（追加到 css/style.css 尾部，并 bump 各页 style.css?v=）=====
+   目的：widget 加载失败（大陆/弱网）时，超期横幅隐藏与新年静态配色仍在，
+   只缺小诺本体与横幅 DOM。widget 内同名样式保留，双写幂等。
+   撤下新年主题时：删本区块中「CNY」段 + widget 内 CNY 段 + 头像换回，三处一起。
+   超期隐藏段与新年无关，单独保留/恢复（恢复=删该行）。 */
+
+/* 超期留货横幅隐藏（功能性，独立于 widget） */
+#reserveBanner{display:none!important}
+
+/* CNY 2027 静态配色（与 widget decorate() 注入样式一致） */
+body{background:linear-gradient(135deg,#fdfbf7,#fbf6ea)}
+.search-box{border:1px solid #eee3c8}
+.search-row input{border-color:#e3d5ae}
+.search-row #btnSearch,.search-row #f_btn{background:#141414;color:#e6c65c;border:1px solid #c9a227;font-weight:700}
+.search-row #btnRefresh{border-color:#e3d5ae;color:#8a6d1f}
+.card{border:1px solid #eee3c8}
+.result-table{border:1px solid #eee3c8}
+.result-row{border-bottom:1px solid #f3ead2}
+.app-nav .nav-item.active{background:#141414;color:#e6c65c}
+#xn-cny-banner{clear:both}
+@media(max-width:767px){
+  .app-nav{position:fixed;top:auto;bottom:0;left:0;right:0;z-index:900;border-bottom:none;border-top:1px solid #eee3c8;box-shadow:0 -2px 10px rgba(15,23,42,.08);padding-bottom:calc(5px + env(safe-area-inset-bottom))}
+  body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+}
+/* ===== 小诺主题区块结束 ===== */

@@ -1,7 +1,7 @@
-import {db} from './firebase.js?v=d1r28';
-import {collection,query,where,getDocsFromServer,runTransaction,doc,serverTimestamp} from './d1_store.js?v=d1r28';
-import {check} from './stock_engine.js?v=d1r28';
-import {manifestKeys} from './stock_receipts.js?v=d1r28';
+import {db} from './firebase.js?v=rel28';
+import {collection,query,where,getDocsFromServer,runTransaction,doc,serverTimestamp} from './d1_store.js?v=rel28';
+import {check} from './stock_engine.js?v=rel28';
+import {manifestKeys} from './stock_receipts.js?v=rel28';
 let active;
 export function transitRows(all=false) {
   const ref=collection(db,'in_transit');
@@ -13,7 +13,7 @@ export function transitRows(all=false) {
   return active;
 }
 export async function saveManifest(lines) {
-  check(lines.length<=450,'装箱单过大，请按柜分开导入');
+  check(lines.length<=500,'装箱单过大，请按柜分开导入');
   const ids=await Promise.all(manifestKeys(lines).map(async value=>{
     const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value));
     return 'row-'+Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
