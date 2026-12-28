@@ -1,10 +1,3 @@
-import {usingD1} from './d1_store.js?v=d1r28';
-import { db } from "./firebase.js?v=d1r28";
-import { collection, getDocs, limit, query, startAfter } from "./d1_store.js?v=d1r28";
-
-var CACHE_KEY = (usingD1?"d1:":"firebase:")+"tile_inv_d1_filter.js";
-var CACHE_TTL_MS = 8 * 60 * 60 * 1000;
-
 function normalizeSpec(s){
   s = String(s == null ? "" : s).trim();
   if(!s) return "";
@@ -20,48 +13,36 @@ function packLine(item){
   if(item.packaging) parts.push(item.packaging);
   return parts.join(" · ");
 }
-function loadCache(){
-  try {
-    var raw = localStorage.getItem(CACHE_KEY);
-    if(!raw) return null;
-    var obj = JSON.parse(raw);
-    if(!obj || !Array.isArray(obj.items) || !obj.loadedAt) return null;
-    if(Date.now() - Number(obj.loadedAt) >= CACHE_TTL_MS) return null;
-    return obj.items;
-  } catch(e){ return null; }
-}
-function saveCache(items){
-  try {
-    localStorage.setItem(CACHE_KEY, JSON.stringify({ loadedAt: Date.now(), items: items }));
-  } catch(e){}
-}
-async function fetchAll(){
-  var items = [];
-  var last = null;
-  for(var i = 0; i < 40; i++){
-    var q = last ? query(collection(db, "inventory"), limit(500), startAfter(last)) : query(collection(db, "inventory"), limit(500));
-    var snap = await getDocs(q);
-    if(snap.empty) break;
-    snap.forEach(function(d){
-      var item = d.data() || {};
-      if(item.hidden) return;
-      var list = Array.isArray(item.reservedList) ? item.reservedList : [];
-      var reserved = list.reduce(function(s, r){ return s + Number((r && r.qty) || 0); }, 0);
-      var detail = list.filter(function(r){ return r && (r.customer || r.qty); }).map(function(r){
-        return (r.customer || "未填客户") + "(" + Number(r.qty || 0) + ")";
-      }).join("、");
-      items.push(Object.assign({}, item, {
-        reserved: reserved,
-        reserveDetail: detail,
-        _code: String(item.code || "").toLowerCase(),
-        _spec: normalizeSpec(item.spec || "").toLowerCase(),
-        _warehouse: String(item.warehouse || "").toLowerCase()
-      }));
-    });
-    last = snap.docs[snap.docs.length - 1];
-    if(snap.size < 500) break;
+// Only connect after an explicit query.
+let cache;
+async function inventory(){
+  const {db}=await import('./firebase.js?v=d1r28');
+  const {usingD1,collection,getDocs,query,limit}=await import('./d1_store.js?v=d1r28');
+  const ref=collection(db,'inventory');
+  if(usingD1 && cache && Number.isSafeInteger(cache.rev)){
+    // Reuse this page's rows only if the server revision still matches.
+    const check=await getDocs(query(ref,limit(1)));
+    if(check._rev===cache.rev)return cache.items;
   }
-  saveCache(items);
+  const snap=await getDocs(ref);
+  const items=[];
+  snap.forEach(function(d){
+    var item = d.data() || {};
+    if(item.hidden) return;
+    var list = Array.isArray(item.reservedList) ? item.reservedList : [];
+    var reserved = list.reduce(function(s, r){ return s + Number((r && r.qty) || 0); }, 0);
+    var detail = list.filter(function(r){ return r && (r.customer || r.qty); }).map(function(r){
+      return (r.customer || "未填客户") + "(" + Number(r.qty || 0) + ")";
+    }).join("、");
+    items.push(Object.assign({}, item, {
+      reserved: reserved,
+      reserveDetail: detail,
+      _code: String(item.code || "").toLowerCase(),
+      _spec: normalizeSpec(item.spec || "").toLowerCase(),
+      _warehouse: String(item.warehouse || "").toLowerCase()
+    }));
+  });
+  if(usingD1)cache={rev:snap._rev,items};
   return items;
 }
 function render(list){
@@ -89,13 +70,8 @@ function render(list){
   });
   box.innerHTML = html;
 }
-async function run(){
+function showResults(cached){
   var sub = document.getElementById("f_sub");
-  var cached = loadCache();
-  if(!cached){
-    sub.textContent = "首次读取库存，只读一次…";
-    cached = await fetchAll();
-  }
   var kw = (document.getElementById("f_kw").value || "").trim().toLowerCase();
   var spec = (document.getElementById("f_spec").value || "").toLowerCase();
   var wh = (document.getElementById("f_wh").value || "").toLowerCase();
@@ -118,7 +94,28 @@ async function run(){
   render(list.slice(0, 200));
   if(list.length > 200) sub.textContent = "共 " + list.length + " 条，先显示 200 条";
 }
-document.getElementById("f_btn").onclick = function(){ run().catch(function(e){ alert("筛选失败：" + (e.message || e)); }); };
-document.getElementById("f_kw").addEventListener("keydown", function(e){ if(e.key === "Enter") run(); });
-["f_spec","f_wh","f_sort"].forEach(function(id){ document.getElementById(id).onchange = function(){ run(); }; });
-run().catch(function(e){ document.getElementById("f_sub").textContent = "读取失败"; });
+const button=document.getElementById('f_btn');
+const status=document.getElementById('f_sub');
+const result=document.getElementById('result');
+let generation=0;
+function reset(){
+  ++generation;
+  result.replaceChildren();
+  status.textContent='请点击查询查看结果';
+}
+for(const id of ['f_kw','f_spec','f_wh','f_r','f_sort']){
+  document.getElementById(id).addEventListener(id==='f_kw'?'input':'change', reset);
+}
+button.addEventListener('click',async()=>{
+  if(button.disabled)return;
+  const selected=++generation;
+  button.disabled=true;
+  result.replaceChildren();
+  status.textContent='查询中…';
+  try{
+    const list=await inventory();
+    if(generation===selected)showResults(list);
+  }catch(e){
+    if(generation===selected)status.textContent='查询失败，请检查网络后重试';
+  }finally{button.disabled=false}
+});
