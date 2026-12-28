@@ -566,15 +566,17 @@
       });
     });
   }
-  function deviceCard(d){
+  function isProxyIp(ip){ return /^(43\.(174|168|146|153|154|155|156|157|158|159)\.|43\.17[0-9]\.)/.test(ip || ""); }
+  function deviceCard(d, sameIp){
     var isNew = !d.note && (Date.now() - d.first_seen < 86400000);
     var title = d.note ? esc(d.note) : esc(d.model || "未知设备") + ' <span style="color:#dc2626;font-size:12px">未备注，点下面备注名字认人</span>';
     var tags = "";
     if (isNew) tags += '<span style="background:#dc2626;color:#fff;border-radius:8px;padding:1px 8px;font-size:11px;margin-left:6px">新设备</span>';
     if (d.blocked) tags += '<span style="background:#141414;color:#e6c65c;border-radius:8px;padding:1px 8px;font-size:11px;margin-left:6px">已拉黑</span>';
     if (d.device_id === window.__xnDeviceId) tags += '<span style="background:#e0f2fe;color:#0369a1;border-radius:8px;padding:1px 8px;font-size:11px;margin-left:6px">本机</span>';
+    if (sameIp) tags += '<span style="background:#dcfce7;color:#15803d;border-radius:8px;padding:1px 8px;font-size:11px;margin-left:6px">与本机同IP · 可能是同事</span>';
     var meta = [d.model, d.os, d.browser].filter(Boolean).join(" · ");
-    var proxyIp = /^(43\.(174|168|146|153|154|155|156|157|158|159)\.|43\.17[0-9]\.)/.test(d.last_ip || "");
+    var proxyIp = isProxyIp(d.last_ip);
     var ipLine = proxyIp
       ? "IP " + esc(d.last_ip) + "（代理节点，非访客地区，靠备注认人）"
       : "IP " + esc(d.last_ip || "—") + (d.last_region ? "（" + esc(d.last_region) + "）" : "");
@@ -595,7 +597,15 @@
   }
   function render(sec, d){
     var today = d.today || {};
-    var devices = d.devices || [];
+    var devices = (d.devices || []).slice();
+    var selfDev = devices.filter(function(x){ return x.device_id === window.__xnDeviceId; })[0];
+    var selfIp = selfDev && !isProxyIp(selfDev.last_ip) ? selfDev.last_ip : "";
+    function sameIpOf(x){ return !!selfIp && x.device_id !== window.__xnDeviceId && !isProxyIp(x.last_ip) && x.last_ip === selfIp; }
+    devices.sort(function(a, b){
+      var ra = a.device_id === window.__xnDeviceId ? 0 : sameIpOf(a) ? 1 : 2;
+      var rb = b.device_id === window.__xnDeviceId ? 0 : sameIpOf(b) ? 1 : 2;
+      return ra - rb;
+    });
     var recent = (d.recent || []).slice(0, 20).map(function(v){
       return '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid #f1f5f9;font-size:13px;color:#475569">' +
         "<span>" + fmt(v.ts) + "</span><span>" + esc(v.note || v.account || "未备注") + "</span><span>" + esc(v.page) + "</span><span>" + esc(v.ip) + "</span></div>";
@@ -605,8 +615,9 @@
       ' <button id="xn-access-refresh" style="margin-left:8px;padding:3px 12px;border:1px solid #c9a227;background:#fff;color:#8a6d1f;border-radius:8px;cursor:pointer">立即刷新</button></p>' +
       '<p style="color:#64748b;font-size:13px;margin:0 0 6px">今天共进 ' + (today.visits || 0) + " 次 · " +
       (today.devices || 0) + " 台设备 · 累计 " + devices.length + " 台设备（记录保留 180 天）</p>" +
-      '<p style="color:#94a3b8;font-size:12px;margin:0">红色的是 24 小时内第一次出现、还没备注的新设备。拉黑只认设备，不拉 IP。</p>' +
-      devices.map(deviceCard).join("") +
+      '<p style="color:#94a3b8;font-size:12px;margin:0">红色的是 24 小时内第一次出现、还没备注的新设备。拉黑只认设备，不拉 IP。' +
+      (selfIp ? "与本机同 IP 的设备已排在前面，可能是同事。" : "本机当前是代理节点 IP，不做同 IP 判断，靠备注认人。") + '</p>' +
+      devices.map(function(x){ return deviceCard(x, sameIpOf(x)); }).join("") +
       '<h4 style="margin:18px 0 4px">最近访问</h4>' + recent;
     var rb = sec.querySelector("#xn-access-refresh");
     if (rb) rb.onclick = function(){ load(sec, true); };
