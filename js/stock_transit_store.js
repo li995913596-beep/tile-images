@@ -1,7 +1,7 @@
-import {db} from './firebase.js';
-import {collection,query,where,getDocsFromServer,runTransaction,doc,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
-import {check} from './stock_engine.js';
-import {manifestKeys} from './stock_receipts.js';
+import {db} from './firebase.js?v=d1r28';
+import {collection,query,where,getDocsFromServer,runTransaction,doc,serverTimestamp} from './d1_store.js?v=d1r28';
+import {check} from './stock_engine.js?v=d1r28';
+import {manifestKeys} from './stock_receipts.js?v=d1r28';
 let active;
 export function transitRows(all=false) {
   const ref=collection(db,'in_transit');

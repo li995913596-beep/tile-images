@@ -1,8 +1,8 @@
-import {db,auth} from './firebase.js';
-import {collection,doc,getDocFromServer,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
-import {returnPatch} from './stock_v2.js?v=2612v2';
-import {check} from './stock_engine.js';
-import {prepare,writeBatchState} from './stock_batch.js';
+import {db,auth} from './firebase.js?v=d1r28';
+import {collection,doc,getDocFromServer,runTransaction,serverTimestamp} from './d1_store.js?v=d1r28';
+import {returnPatch} from './stock_v2.js?v=d1r28';
+import {check} from './stock_engine.js?v=d1r28';
+import {prepare,writeBatchState} from './stock_batch.js?v=d1r28';
 
 export const newToken = () => doc(collection(db,'logs')).id;
 export const read = async (id,table='inventory') => (await getDocFromServer(doc(db,table,id))).data() ?? null;
@@ -22,7 +22,8 @@ export async function guard(fn) {
   try { return await fn(); }
   catch(e) {
     const quota=e.code==='resource-exhausted'||/quota exceeded/i.test(e.message);
-    alert(quota ? 'Firebase 额度不足，无法确认操作结果。请勿重复提交。额度恢复后请先核对库存和日志。' :
+    if(e.message==='已取消，本次未扣货')return alert(e.message);
+    alert(quota ? '数据库 额度不足，无法确认操作结果。请勿重复提交。额度恢复后请先核对库存和日志。' :
       '未确认完成，请先核对库存与日志，勿重复操作。\n'+e.message);
   }
   finally { running=false; }

@@ -2,11 +2,11 @@
  * 美缝剂库存：前台只读查看；后台可增改出入库
  * 字段：产品名称、颜色、数量、仓库
  */
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=d1r28";
 import {
   collection, doc, getDocs, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
   serverTimestamp, query, limit
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+} from "./d1_store.js?v=d1r28";
 
 function $(id){ return document.getElementById(id); }
 

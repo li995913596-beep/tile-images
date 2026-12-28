@@ -42,6 +42,11 @@ async function load() {
 export async function onRequestGet() {
   const headers={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
   try {
+    const current=await fetch('https://noble-inventory-live.noble-kyson.workers.dev/sales',{redirect:'error'});
+    if(current.ok)return new Response(await current.text(),{headers});
+    if(current.status!==503)throw Error('no snapshot');
+    const state=await fetch('https://noble-inventory-live.noble-kyson.workers.dev/health',{redirect:'error'}).then(r=>r.json());
+    if(state.phase!=='verify')throw Error('not ready');
     if(!pending) pending=load().finally(()=>{pending=null;});
     return new Response(await pending,{headers});
   } catch {

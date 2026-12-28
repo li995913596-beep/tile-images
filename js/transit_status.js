@@ -1,11 +1,11 @@
 /**
  * 在途扩展：整票/整柜批量改状态 + 多人预定提示
  */
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=d1r28";
 import {
   doc, serverTimestamp, collection, getDocs, query, limit, writeBatch
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
-import { renderAdminList as _renderAdminList } from "./transit_render.js?v=1226p";
+} from "./d1_store.js?v=d1r28";
+import { renderAdminList as _renderAdminList } from "./transit_render.js?v=d1r28";
 
 async function updateByIds(ids, fields){
   if(!ids.length) return;

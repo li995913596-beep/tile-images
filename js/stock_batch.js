@@ -1,4 +1,4 @@
-import {balances,check,describe,fingerprint,key,label,round} from './stock_engine.js';
+import {balances,check,describe,fingerprint,key,label,round} from './stock_engine.js?v=d1r28';
 
 // A batch is immutable after preview. Firestore retries must never silently re-price a plan.
 export function prepare(lines, token) {

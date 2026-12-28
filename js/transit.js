@@ -1,12 +1,12 @@
-import {routeText,bill,portGroup,summary,bangkokTime} from './transit_arrival.js?v=1226p';
+import {routeText,bill,portGroup,summary,bangkokTime} from './transit_arrival.js?v=d1r28';
 /**
  * 前台：在途货物 — 按提单分组表格
  * 预计到港中文；色号不被长日期刷屏；顶部常驻过期说明
  */
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=d1r28";
 import {
   collection, query, where, onSnapshot
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+} from "./d1_store.js?v=d1r28";
 
 function $(id){ return document.getElementById(id); }
 function tt(key, vars){ return (window.I18N && window.I18N.t(key, vars)) || key; }

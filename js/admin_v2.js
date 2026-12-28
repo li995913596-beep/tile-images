@@ -1,11 +1,11 @@
-import {searchStock} from './admin_lookup.js?v=2612ops';
-import {db,auth} from './firebase.js';
-import {collection,getDocsFromServer,query,where,orderBy,limit} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
+import {searchStock} from './admin_lookup.js?v=d1r28';
+import {db,auth} from './firebase.js?v=d1r28';
+import {collection,getDocsFromServer,query,where,orderBy,limit} from './d1_store.js?v=d1r28';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
-import {at,val,read,guard,submit,newToken} from './stock_store.js?v=2612v2';
-import {balances,key,round,check,quantity} from './stock_engine.js';
-import {truck,truckPaste,addLine,countLine,returnLine,remaining} from './stock_v2.js?v=2612v2';
-import {transitRows} from './stock_transit_store.js';
+import {at,val,read,guard,submit,newToken} from './stock_store.js?v=d1r28';
+import {balances,key,round,check,quantity} from './stock_engine.js?v=d1r28';
+import {truck,truckPaste,addLine,countLine,returnLine,remaining} from './stock_v2.js?v=d1r28';
+import {transitRows} from './stock_transit_store.js?v=d1r28';
 
 const esc=x=>String(x??'').replace(/[<>&"']/g,s=>'&#'+s.charCodeAt(0)+';');
 const fmt=n=>round(n).toLocaleString('zh-CN',{maximumFractionDigits:4});

@@ -1,16 +1,16 @@
-import {logReader,filterLogs} from './log_history.js?v=20261226a';
+import {logReader,filterLogs} from './log_history.js?v=d1r28';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
-import {remember} from './stock_store.js';
-import {comparison,impact,order} from './stock_audit.js';
+import {remember} from './stock_store.js?v=d1r28';
+import {comparison,impact,order} from './stock_audit.js?v=d1r28';
 /**
  * 日志：翻页 + 撤销；留货列表翻页
  * v20260821b reserve list: edit qty/time/customer + page
  */
-import { db, auth } from "./firebase.js";
+import { db, auth } from "./firebase.js?v=d1r28";
 import {
   collection, doc, getDocsFromServer, getDocs, getDoc, updateDoc, deleteDoc, addDoc, setDoc,
   serverTimestamp, query, orderBy, where, limit, startAfter
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+} from "./d1_store.js?v=d1r28";
 
 function $(id){ return document.getElementById(id); }
 

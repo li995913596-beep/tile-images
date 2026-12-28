@@ -1,4 +1,4 @@
-import {wh,check,issue} from './stock_engine.js';
+import {wh,check,issue} from './stock_engine.js?v=d1r28';
 function cleanTok(s){
   return String(s || "").replace(/[。．.、，,\s]+$/g, "").replace(/^[。．.、，,\s]+/g, "").trim();
 }

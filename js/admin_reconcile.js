@@ -1,10 +1,10 @@
-import {comparison,audit,impact,order} from './stock_audit.js';
+import {comparison,audit,impact,order} from './stock_audit.js?v=d1r28';
 /**
  * 按编号对账。只在点击时查询该编号，不扫全库。
  * v20261031a
  */
-import { db } from "./firebase.js";
-import { collection, getDocs, query, where } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+import { db } from "./firebase.js?v=d1r28";
+import { collection, getDocs, query, where } from "./d1_store.js?v=d1r28";
 
 function $(id){ return document.getElementById(id); }
 function esc(s){

@@ -1,11 +1,12 @@
-import { db } from "./firebase.js";
+import {usingD1} from './d1_store.js?v=d1r28';
+import { db } from "./firebase.js?v=d1r28";
 import {
   collection,
   getDocsFromServer as getDocs,
   query,
   limit,
   startAfter
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+} from "./d1_store.js?v=d1r28";
 
 /** 规格统一：600*1200*9.0 -> 600x1200（去掉厚度，* 改 x） */
 function normalizeSpec(s){
@@ -52,7 +53,7 @@ function formatPackLine(item){
 /* ================= 本地缓存：少读 Firebase ================= */
 /** 有效 8 小时；存在 localStorage，关页面还在。打开页不自动拉库，第一次搜索才读。 */
 const CACHE_TTL_MS = 8 * 60 * 60 * 1000;
-const CACHE_KEY = "tile_inv_cache_v1";
+const CACHE_KEY = (usingD1?"d1:":"firebase:")+"tile_inv_d1_query.js";
 let invCache = null;
 let invLoading = null;
 
@@ -367,7 +368,7 @@ window.searchData = async function(){
   resultDiv.innerHTML = mobileHtml;
 };
 
-document.addEventListener("DOMContentLoaded", () => {
+function startQueries(){
   const btnSearch = document.getElementById("btnSearch");
   const btnRefresh = document.getElementById("btnRefresh");
   const searchInput = document.getElementById("searchInput");
@@ -412,4 +413,5 @@ document.addEventListener("DOMContentLoaded", () => {
     if(searchInput && searchInput.value.trim()) window.searchData();
   });
   console.log("query.js ready v20260902a: i18n + local 8h cache");
-});
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",startQueries);else startQueries();

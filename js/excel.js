@@ -1,8 +1,8 @@
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=d1r28";
 import {
   doc,
   setDoc
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+} from "./d1_store.js?v=d1r28";
 
 function safe(text) {
   return String(text || "")

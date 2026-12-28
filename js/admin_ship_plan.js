@@ -2,10 +2,10 @@
  * 出货计划：搜索库存选砖（无图）→ 填客户/付款/车辆信息 → 一键生成可复制文案
  * 不扣库存，不影响现有出库
  */
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=d1r28";
 import {
   collection, getDocs, query, where, limit, startAfter
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+} from "./d1_store.js?v=d1r28";
 
 function $(id){ return document.getElementById(id); }
 

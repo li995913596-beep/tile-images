@@ -1,6 +1,6 @@
 // Use the built-in code index. A timestamp order would require a composite
 // index and omit legacy documents without timestamps. Sort only after paging.
-import {order} from './stock_audit.js';
+import {order} from './stock_audit.js?v=d1r28';
 
 export function codeValues(code) {
   const raw=code.trim();

@@ -1,14 +1,14 @@
-import {displayed,guard,submit} from './stock_store.js';
-import {changeHold,check,quantity} from './stock_engine.js';
+import {displayed,guard,submit} from './stock_store.js?v=d1r28';
+import {changeHold,check,quantity} from './stock_engine.js?v=d1r28';
 /**
  * 留货时间 + 超过30天提醒 + 修改留货（数量/时间/客户）
  * 新留货写入 at(ISO)；旧记录无时间显示「无时间」，不计入超期
  * 修改数量时：增加从可售扣，减少退回可售
  */
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=d1r28";
 import {
   collection, getDocs, query, where
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+} from "./d1_store.js?v=d1r28";
 
 function $(id){ return document.getElementById(id); }
 

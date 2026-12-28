@@ -1,12 +1,12 @@
-import {displayed} from './stock_store.js';
+import {displayed} from './stock_store.js?v=d1r28';
 /**
  * Pack fields: boxWeight / packaging. Labels follow tile_lang.
  * v20260902i
  */
-import { db } from "./firebase.js";
+import { db } from "./firebase.js?v=d1r28";
 import {
   collection, getDocs
-} from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+} from "./d1_store.js?v=d1r28";
 
 function $(id){ return document.getElementById(id); }
 function packLang(){

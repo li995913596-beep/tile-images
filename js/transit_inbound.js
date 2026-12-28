@@ -1,9 +1,9 @@
-import {db} from './firebase.js';
-import {collection,doc,getDocsFromServer,query,where,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js';
-import {val,guard,read,submit,review} from './stock_store.js';
-import {check,wh,fingerprint} from './stock_engine.js';
-import {receipt,containerKey as normCn} from './stock_receipts.js';
-import {transitRows} from './stock_transit_store.js';
+import {db} from './firebase.js?v=d1r28';
+import {collection,doc,getDocsFromServer,query,where,runTransaction,serverTimestamp} from './d1_store.js?v=d1r28';
+import {val,guard,read,submit,review} from './stock_store.js?v=d1r28';
+import {check,wh,fingerprint} from './stock_engine.js?v=d1r28';
+import {receipt,containerKey as normCn} from './stock_receipts.js?v=d1r28';
+import {transitRows} from './stock_transit_store.js?v=d1r28';
 function $(id){ return document.getElementById(id); }
 
 function normalizeSpec(s){
