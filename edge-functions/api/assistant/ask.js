@@ -31,7 +31,7 @@ export async function onRequestGet({ request }) {
       method: "GET",
       headers: { accept: "application/json" },
       redirect: "error",
-      signal: AbortSignal.timeout(5000),
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? {signal: AbortSignal.timeout(5000)} : {}),
     });
   } catch {
     return deny(502, "assistant unavailable");

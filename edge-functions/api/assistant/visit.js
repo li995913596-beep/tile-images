@@ -52,7 +52,7 @@ export async function onRequestPost(context) {
       headers,
       body: text,
       redirect: "error",
-      signal: AbortSignal.timeout(5000),
+      ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? {signal: AbortSignal.timeout(5000)} : {}),
     });
   } catch {
     return deny(502, "assistant unavailable");

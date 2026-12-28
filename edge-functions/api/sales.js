@@ -28,7 +28,7 @@ async function readPage(n, after) {
     redirect: "error",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ c: "inventory", n, after }),
-    signal: AbortSignal.timeout(10000),
+    ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? {signal: AbortSignal.timeout(10000)} : {}),
   });
   if (!response.ok) throw Error("inventory unavailable");
   const page = await response.json();
@@ -78,7 +78,7 @@ export async function onRequestGet({ request }) {
       const r = await fetch(upstream + "/version", {
         method: "POST", redirect: "error",
         headers: { "Content-Type": "application/json" }, body: "{}",
-        signal: AbortSignal.timeout(5000),
+        ...(typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? {signal: AbortSignal.timeout(5000)} : {}),
       });
       if (!r.ok) throw Error("no version");
       const current = await r.json();
