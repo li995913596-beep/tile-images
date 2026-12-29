@@ -12,7 +12,7 @@
 (function () {
   if (window.__xnLoader) return;
   window.__xnLoader = true;
-  var PRIMARY = "/js/xiaonuo-widget.js?v=rel28d";
+  var PRIMARY = "/js/xiaonuo-widget.js?v=rel29a";
   var FALLBACK = "https://noble-assistant.noble-kyson.workers.dev/widget.js?v=20261226c";
   var TIMEOUT_MS = 8000;
   var settled = false;

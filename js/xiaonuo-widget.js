@@ -479,6 +479,37 @@
       '<div style="position:absolute;left:95%;top:-3px;width:2px;height:20px;background:#dc2626"></div></div>' +
       '<div style="display:flex;justify-content:space-between;font-size:11px;color:#94a3b8"><span>0</span><span>70% 预警</span><span>85%</span><span>95%</span><span>上限</span></div>';
   }
+  function num(v){ return v == null ? "—" : Number(v).toLocaleString(); }
+  function usageBar(label, used, limit, unit){
+    var p = pct(used || 0, limit);
+    return '<div style="font-size:15px;margin-top:14px">' + label + '：<b style="font-size:20px">' +
+      num(used) + '</b> / ' + num(limit) + ' ' + unit + ' · 已用 <b>' + p.toFixed(2) +
+      '%</b> · 还剩 <b>' + num(Math.max(limit - (used || 0), 0)) + '</b> ' + unit + '</div>' +
+      bar(used || 0, limit);
+  }
+  function usageHtml(c){
+    var u = c.usage;
+    if (!u) return '<h4 style="margin:18px 0 4px">今日用量（每天上限）</h4>' +
+      '<p style="color:#94a3b8;font-size:13px">用量数据暂不可得（不是估算，等下次更新）。</p>';
+    var lim = u.limits || {}, lv = u.live || {}, ac = u.account || {}, wk = u.workers || {};
+    var scripts = Object.keys(wk.scripts || {}).map(function(k){
+      return '<div style="display:flex;justify-content:space-between;padding:5px 0;color:#475569;font-size:13px"><span>' +
+        k + '</span><span>' + num(wk.scripts[k]) + ' 次</span></div>';
+    }).join("");
+    return '<h4 style="margin:18px 0 2px">今日用量（每天上限）</h4>' +
+      '<p style="color:#64748b;font-size:13px;margin:0">检索库存等操作消耗的数据库读写 · ' +
+      (u.resetNote || "每天曼谷时间上午 7:00 重置") + ' · 用量更新 ' + (u.updatedAt || "—") + '</p>' +
+      usageBar("正式库今日已读", lv.rowsRead, lim.rowsReadPerDay || 5000000, "行") +
+      usageBar("正式库今日已写（上传）", lv.rowsWritten, lim.rowsWrittenPerDay || 100000, "行") +
+      '<div style="color:#475569;font-size:13px;margin-top:8px;line-height:1.8">' +
+      '正式库查询次数：读 ' + num(lv.readQueries) + ' 次 · 写 ' + num(lv.writeQueries) + ' 次<br>' +
+      '账号全部库合计：已读 ' + num(ac.rowsRead) + ' 行（' + pct(ac.rowsRead || 0, lim.rowsReadPerDay || 5000000).toFixed(2) +
+      '%）· 已写 ' + num(ac.rowsWritten) + ' 行（' + pct(ac.rowsWritten || 0, lim.rowsWrittenPerDay || 100000).toFixed(2) +
+      '%）· 读查询 ' + num(ac.readQueries) + ' 次 · 写查询 ' + num(ac.writeQueries) + ' 次</div>' +
+      usageBar("Workers 今日请求", wk.total, lim.workersRequestsPerDay || 100000, "次") + scripts +
+      '<p style="color:#94a3b8;font-size:12px;margin-top:10px">' + (u.source || "实际值") +
+      '，Cloudflare 统计有几分钟延迟。打开本页自动刷新最新快照。</p>';
+  }
   function render(d){
     var c = d.capacity || {};
     var live = c.live || {}, acct = c.account || {}, counts = c.counts || {};
@@ -500,6 +531,7 @@
       '<div style="font-size:15px;margin-top:16px">账号总占用：<b>' + mb(acct.totalBytes || 0) + '</b> / 5 GB · 已用 <b>' +
       pct(acct.totalBytes || 0, acct.limitBytes).toFixed(2) + '%</b></div>' +
       bar(acct.totalBytes || 0, acct.limitBytes) + dbs +
+      usageHtml(c) +
       '<h4 style="margin:18px 0 4px">记录条数</h4>' + rows +
       '<p style="color:#94a3b8;font-size:12px;margin-top:14px">占用到 70% / 85% / 95% 时进度条会变黄 / 橙 / 红预警。按现在增长速度，几十年用不完，不用担心。</p>';
   }
@@ -512,11 +544,15 @@
     document.querySelectorAll("#vSidebar nav button").forEach(function(b){ b.classList.remove("active"); });
     var btn = document.getElementById("xn-capacity-btn");
     if (btn) btn.classList.add("active");
-    if (sec && !sec.dataset.loaded) {
-      sec.innerHTML = '<p style="color:#64748b">加载容量数据…</p>';
-      fetch(API + "/api/capacity").then(function(r){ return r.json(); }).then(function(d){
-        sec.innerHTML = render(d); sec.dataset.loaded = "1";
-      }).catch(function(){ sec.innerHTML = '<p style="color:#dc2626">容量数据加载失败，刷新页面再试。</p>'; });
+    if (sec) {
+      if (!sec.dataset.loaded) sec.innerHTML = '<p style="color:#64748b">加载容量数据…</p>';
+      fetch(API + "/api/capacity?t=" + Date.now()).then(function(r){ return r.json(); }).then(function(d){
+        sec.innerHTML = render(d) +
+          '<button type="button" id="xn-capacity-refresh" style="margin-top:12px;padding:7px 16px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;cursor:pointer">立即刷新用量</button>';
+        sec.dataset.loaded = "1";
+        var rb = document.getElementById("xn-capacity-refresh");
+        if (rb) rb.onclick = show;
+      }).catch(function(){ if (!sec.dataset.loaded) sec.innerHTML = '<p style="color:#dc2626">容量数据加载失败，刷新页面再试。</p>'; });
     }
   }
   function inject(){
