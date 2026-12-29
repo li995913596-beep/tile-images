@@ -47,7 +47,11 @@ export async function onRequestPost({request}){
       for(const {k,d} of page.rows) {
         const {code,spec,warehouse,color,stock,piecesPerBox,boxWeight,packaging,reserved,reservedList}=d;
         const total=Number.isFinite(Number(reserved))?Number(reserved):(reservedList||[]).reduce((n,r)=>n+Number(r.qty??r.quantity??0),0);
-        items.push({key:k,code,spec,warehouse,color,stock,piecesPerBox,boxWeight,packaging,reserved:total,reservedList:[]});
+        // 用户要求前台能看到是谁留的货：只投影客户名+箱数，不带 rid/时间等内部字段。
+        const detail=(Array.isArray(reservedList)?reservedList:[])
+          .map(r=>({customer:String(r?.customer??'').trim(),qty:Number(r?.qty??r?.quantity??0)}))
+          .filter(r=>r.customer&&Number.isFinite(r.qty)&&r.qty>0);
+        items.push({key:k,code,spec,warehouse,color,stock,piecesPerBox,boxWeight,packaging,reserved:total,reservedList:detail});
       }
       if(!page.more)return reply({rev:version,items});
       const k=page.rows[page.rows.length-1].k;

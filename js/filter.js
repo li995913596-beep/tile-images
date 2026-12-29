@@ -15,7 +15,7 @@ function packLine(item){
 }
 // Only connect after an explicit query.
 async function inventory(){
-  const {readInventory}=await import('./public_inventory.js?v=rel28');
+  const {readInventory}=await import('./public_inventory.js?v=rel29b');
   const rows=await readInventory();
   const items=[];
   rows.forEach(function(item){

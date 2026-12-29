@@ -1,6 +1,6 @@
 // Always verify this revision on the server before showing any saved stock.
 const endpoint = location.hostname === 'kysonlovee.site' ? '/api/inventory' : 'https://kysonlovee.site/api/inventory';
-const key='noble:public-inventory:v2';
+const key='noble:public-inventory:v3';
 let memory=null;
 function saved(){
   if(memory)return memory;

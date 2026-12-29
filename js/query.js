@@ -1,4 +1,4 @@
-import {readInventory,clearInventoryCache} from './public_inventory.js?v=rel28';
+import {readInventory,clearInventoryCache} from './public_inventory.js?v=rel29b';
 
 /** 规格统一：600*1200*9.0 -> 600x1200（去掉厚度，* 改 x） */
 function normalizeSpec(s){
@@ -10,6 +10,7 @@ function normalizeSpec(s){
   return s;
 }
 
+function escHtml(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function tt(key, vars){
   return (window.I18N && window.I18N.t(key, vars)) || key;
 }
@@ -193,7 +194,7 @@ window.searchData = async function(){
       const imageUrl = window.location.origin + "/images/" + item.code + ".jpg";
       const stockColor = item.stock > 10 ? "#2ecc71" : item.stock > 0 ? "#f39c12" : "#e74c3c";
       const reserveHtml = item.reserved > 0
-        ? `${item.reserved}${item.reserveDetail ? "<br><span style=\"font-size:12px;color:#c0392b;\">" + item.reserveDetail + "</span>" : ""}`
+        ? `${item.reserved}${item.reserveDetail ? "<br><span style=\"font-size:12px;color:#c0392b;\">" + escHtml(item.reserveDetail) + "</span>" : ""}`
         : "0";
       html += `
         <div class="result-row">
@@ -222,7 +223,7 @@ window.searchData = async function(){
     const warehouseColor = "#2c3e50";
     let reserveHtml = `<span style="font-size:11px;padding:3px 8px;border-radius:999px;background:#e5e7eb;color:#666;">${tt("reserve.none")}</span>`;
     if (item.reserved > 0) {
-      reserveHtml = `<div style="margin-top:2px;"><span style="font-size:11px;padding:3px 8px;border-radius:999px;background:#ef4444;color:#fff;">${tt("reserve.has", { n: item.reserved })}</span>${item.reserveDetail ? `<div style="margin-top:4px;font-size:12px;color:#c0392b;line-height:1.4;">${tt("reserve.customer")}${item.reserveDetail}</div>` : ""}</div>`;
+      reserveHtml = `<div style="margin-top:2px;"><span style="font-size:11px;padding:3px 8px;border-radius:999px;background:#ef4444;color:#fff;">${tt("reserve.has", { n: item.reserved })}</span>${item.reserveDetail ? `<div style="margin-top:4px;font-size:12px;color:#c0392b;line-height:1.4;">${tt("reserve.customer")}${escHtml(item.reserveDetail)}</div>` : ""}</div>`;
     }
     mobileHtml += `
       <div class="card" style="display:flex;align-items:center;gap:12px;">
