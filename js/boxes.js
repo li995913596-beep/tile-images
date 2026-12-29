@@ -1,11 +1,11 @@
 /**
  * 纸箱库存：顶部 📦 进入；可查看；编辑需口令（默认 8888，后台可改）
  */
-import { db } from "./firebase.js?v=rel28";
+import { db } from "./firebase.js?v=safe29";
 import {
-  collection, doc, getDocs, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
+  collection, doc, getDocs, getDoc, setDoc, writeBatch,
   serverTimestamp, query, limit
-} from "./d1_store.js?v=rel28";
+} from "./d1_store.js?v=safe29";
 
 function $(id){ return document.getElementById(id); }
 
@@ -76,9 +76,8 @@ function askOperator(actionLabel){
   return name;
 }
 
-async function writeBoxLog(type, brand, spec, warehouse, qty, operator, note){
-  try {
-    await addDoc(collection(db, "logs"), {
+async function writeBoxLog(batch,type, brand, spec, warehouse, qty, operator, note){
+  batch.set(doc(collection(db, "logs")), {
       timestamp: serverTimestamp(),
       type: type,
       code: brand,
@@ -91,7 +90,8 @@ async function writeBoxLog(type, brand, spec, warehouse, qty, operator, note){
       operator: operator || "",
       note: note || ""
     });
-  } catch(e){ console.warn("纸箱日志写入失败", e); }
+  await batch.commit();
+
 }
 
 async function loadAllBoxes(){
@@ -216,8 +216,8 @@ window.boxAdjust = async function(id, dir){
     var cur = Number(data.qty || 0);
     var next = dir === "in" ? cur + n : cur - n;
     if(next < 0) return alert("库存不足，当前仅 " + cur);
-    await updateDoc(ref, { qty: next, lastUpdate: serverTimestamp() });
-    await writeBoxLog(dir === "in" ? "纸箱入库" : "纸箱出库", data.brand, data.spec, data.warehouse, n, operator, "");
+    const batch=writeBatch(db); batch.update(ref, { qty: next, lastUpdate: serverTimestamp() });
+    await writeBoxLog(batch,dir === "in" ? "纸箱入库" : "纸箱出库", data.brand, data.spec, data.warehouse, n, operator, "");
     alert(label + "成功\n操作人：" + operator + "\n当前数量：" + next);
     window.reloadBoxes();
   } catch(e){
@@ -236,8 +236,8 @@ window.boxDelete = async function(id){
     var ref = doc(db, "boxes", id);
     var snap = await getDoc(ref);
     var data = snap.exists() ? (snap.data() || {}) : {};
-    await deleteDoc(ref);
-    await writeBoxLog("纸箱删除", data.brand || "", data.spec || "", data.warehouse || "", data.qty || 0, operator, "删除记录");
+    const batch=writeBatch(db); batch.delete(ref);
+    await writeBoxLog(batch,"纸箱删除", data.brand || "", data.spec || "", data.warehouse || "", data.qty || 0, operator, "删除记录");
     alert("已删除");
     window.reloadBoxes();
   } catch(e){
@@ -275,18 +275,18 @@ window.boxAdd = async function(prefix){
     if(snap.exists()){
       var cur = Number((snap.data() || {}).qty || 0);
       var next = cur + (qty || 0);
-      await updateDoc(ref, {
+      const batch=writeBatch(db); batch.update(ref, {
         brand: brand, spec: spec, warehouse: warehouse,
         qty: next, lastUpdate: serverTimestamp()
       });
-      if(qty > 0) await writeBoxLog("纸箱入库", brand, spec, warehouse, qty, operator, "新增合并");
+      await writeBoxLog(batch,"纸箱入库", brand, spec, warehouse, qty, operator, "新增合并");
       alert("已合并数量，当前 " + next + "\n操作人：" + operator);
     } else {
-      await setDoc(ref, {
+      const batch=writeBatch(db); batch.set(ref, {
         brand: brand, spec: spec, warehouse: warehouse,
         qty: qty || 0, lastUpdate: serverTimestamp()
       });
-      if(qty > 0) await writeBoxLog("纸箱入库", brand, spec, warehouse, qty, operator, "新建");
+      await writeBoxLog(batch,"纸箱入库", brand, spec, warehouse, qty, operator, "新建");
       alert("已新增\n操作人：" + operator);
     }
     if(specEl) specEl.value = "";

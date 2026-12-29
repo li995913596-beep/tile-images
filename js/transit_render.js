@@ -1,14 +1,14 @@
-import {editArrival} from './arrival_edit.js?v=rel28';
-import {bill,summary,routeText,bangkokTime} from './transit_arrival.js?v=rel28';
+import {editArrival} from './arrival_edit.js?v=safe29';
+import {bill,summary,routeText,bangkokTime} from './transit_arrival.js?v=safe29';
 /**
  * 在途后台表格渲染（按提单分组）
  * - 按提单批量改到港时间
  * - 数量样式与主页搜索一致（圆角彩色徽章）
  */
-import { db } from "./firebase.js?v=rel28";
+import { db } from "./firebase.js?v=safe29";
 import {
   doc, updateDoc, deleteDoc, serverTimestamp, collection, getDocs, query, limit, writeBatch
-} from "./d1_store.js?v=rel28";
+} from "./d1_store.js?v=safe29";
 
 function $(id){ return document.getElementById(id); }
 
@@ -123,17 +123,14 @@ function ensureAdminTableStyle(){
 
 async function deleteByIds(ids){
   if(!ids.length) return;
-  for(var i = 0; i < ids.length; i += 400){
-    var batch = writeBatch(db);
-    ids.slice(i, i + 400).forEach(function(id){
-      batch.delete(doc(db, "in_transit", id));
-    });
-    await batch.commit();
-  }
+  if(ids.length>1600)throw Error('超过1600行，未删除，请按柜核对');
+  const batch=writeBatch(db);
+  ids.forEach(id=>batch.delete(doc(db,'in_transit',id)));
+  await batch.commit();
 }
 
 async function collectIdsByBL(blNo){
-  var snap = await getDocs(query(collection(db, "in_transit"), limit(2000)));
+  var snap = await getDocs(collection(db, "in_transit"));
   var ids = [];
   snap.forEach(function(d){
     var data = d.data();
@@ -161,7 +158,7 @@ window.deleteTransitByContainer = async function(blNo, containerNo){
   try {
     var tip = "确定删除提单「" + blNo + "」下柜号「" + (containerNo || "(空)") + "」的全部编号？";
     if(!confirm(tip)) return;
-    var snap = await getDocs(query(collection(db, "in_transit"), limit(2000)));
+    var snap = await getDocs(collection(db, "in_transit"));
     var ids = [];
     snap.forEach(function(d){
       var data = d.data();

@@ -1,7 +1,7 @@
-import {searchStock} from './admin_lookup.js?v=rel28';
-import {at as $,val,guard,submit,newToken,review} from './stock_store.js?v=rel28';
-import {check,quantity,balances,rowsOf,round} from './stock_engine.js?v=rel28';
-import {parsePlan,exact,pick,validatePlan,planDeductions} from './stock_plan.js?v=rel28';
+import {searchStock} from './admin_lookup.js?v=safe29';
+import {at as $,val,guard,submit,newToken,review} from './stock_store.js?v=safe29';
+import {check,quantity,balances,rowsOf,round} from './stock_engine.js?v=safe29';
+import {parsePlan,exact,pick,validatePlan,planDeductions} from './stock_plan.js?v=safe29';
 function esc(s){
   var t = String(s == null ? "" : s);
   var amp = String.fromCharCode(38);

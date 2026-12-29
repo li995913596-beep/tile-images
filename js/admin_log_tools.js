@@ -1,16 +1,16 @@
-import {logReader,filterLogs} from './log_history.js?v=rel28';
+import {logReader,filterLogs} from './log_history.js?v=safe29';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
-import {remember} from './stock_store.js?v=rel28';
-import {comparison,impact,order} from './stock_audit.js?v=rel28';
+import {remember} from './stock_store.js?v=safe29';
+import {comparison,impact,order} from './stock_audit.js?v=safe29';
 /**
  * 日志：翻页 + 撤销；留货列表翻页
  * v20260821b reserve list: edit qty/time/customer + page
  */
-import { db, auth } from "./firebase.js?v=rel28";
+import { db, auth } from "./firebase.js?v=safe29";
 import {
   collection, doc, getDocsFromServer, getDocs, getDoc, updateDoc, deleteDoc, addDoc, setDoc,
   serverTimestamp, query, orderBy, where, limit, startAfter
-} from "./d1_store.js?v=rel28";
+} from "./d1_store.js?v=safe29";
 
 function $(id){ return document.getElementById(id); }
 
@@ -196,7 +196,7 @@ function enhanceLogPage(){
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px">
       <input id="logSearch" placeholder="筛选已加载的编号、色号、仓库、客户、柜号" style="flex:1;min-width:200px">
       <select id="logType" aria-label="操作类型" style="padding:7px;border:1px solid #d1d5db;border-radius:8px">
-      <option value="">全部类型</option><option>入库</option><option>出库</option><option>留货</option><option>取消留货</option><option>撤销</option><option>调入</option><option>调出</option><option>修改留货</option><option>盘点</option><option>到港更新</option></select>
+      <option value="">全部类型</option><option>入库</option><option>出库</option><option>留货</option><option>取消留货</option><option>撤销</option><option>调入</option><option>调出</option><option>修改留货</option><option>删除库存</option><option>盘点</option><option>到港更新</option></select>
       <button type="button" id="logExport">导出当前结果</button>
     </div>
     <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;min-width:780px">

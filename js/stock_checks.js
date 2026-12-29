@@ -1,6 +1,6 @@
-import {db,auth} from './firebase.js?v=rel28';
-import {collection,getDocs,query,where,orderBy,limit} from './d1_store.js?v=rel28';
-import {checkPending} from './d1_client.js?v=rel28';
+import {db,auth} from './firebase.js?v=safe29';
+import {collection,getDocs,query,where,orderBy,limit} from './d1_store.js?v=safe29';
+import {checkPending} from './d1_client.js?v=safe29';
 import {healthCheck} from './health.js';
 import {countDiff} from './count-diff.js';
 const box=document.getElementById('tab_safety');

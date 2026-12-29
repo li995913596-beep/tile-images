@@ -1,8 +1,8 @@
-import { db } from "./firebase.js?v=rel28";
+import { db } from "./firebase.js?v=safe29";
 import {
   doc,
   setDoc
-} from "./d1_store.js?v=rel28";
+} from "./d1_store.js?v=safe29";
 
 function safe(text) {
   return String(text || "")

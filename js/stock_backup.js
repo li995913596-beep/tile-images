@@ -1,9 +1,9 @@
-import {db,auth} from './firebase.js?v=rel28';
+import {db,auth} from './firebase.js?v=safe29';
 import {onAuthStateChanged} from 'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js';
-import {collection,getDocsFromServer,query,where,Timestamp} from './d1_store.js?v=rel28';
-import {at,val,read,guard,submit,review} from './stock_store.js?v=rel28';
-import {check,key,balances,round,describe} from './stock_engine.js?v=rel28';
-import {audit} from './stock_audit.js?v=rel28';
+import {collection,getDocsFromServer,query,where,Timestamp} from './d1_store.js?v=safe29';
+import {at,val,read,guard,submit,review} from './stock_store.js?v=safe29';
+import {check,key,balances,round,describe} from './stock_engine.js?v=safe29';
+import {audit} from './stock_audit.js?v=safe29';
 
 const fmt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Bangkok'});
 const day=()=>fmt.format(new Date());

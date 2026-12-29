@@ -2,11 +2,11 @@
  * 覆盖整柜入库：同编号打托分行累加，不覆盖库存
  * v20260918b
  */
-import { db } from "./firebase.js?v=rel28";
+import { db } from "./firebase.js?v=safe29";
 import {
   collection, doc, getDoc, getDocs, addDoc, updateDoc,
   query, limit, serverTimestamp, runTransaction
-} from "./d1_store.js?v=rel28";
+} from "./d1_store.js?v=safe29";
 
 function $(id){ return document.getElementById(id); }
 

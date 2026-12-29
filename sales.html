@@ -24,8 +24,8 @@
 // public_inventory 实时 rev 机制（/api/inventory），不再读 /api/sales 旧快照。
 // 每次刷新先向服务端核对版本，变了才下全量；失败清空旧数据不显示过期库存。
 // 本页不挂小诺挂件（国内业务员页不记录访问，保持不变）。
-import { readInventoryState, clearInventoryCache } from "./js/public_inventory.js?v=rel28";
-import { createSalesStore } from "./js/sales_live.js?v=rel28";
+import { readInventoryState, clearInventoryCache } from "./js/public_inventory.js?v=safe29";
+import { createSalesStore } from "./js/sales_live.js?v=safe29";
 
 const store = createSalesStore({ readState: readInventoryState, clearCache: clearInventoryCache });
 const statusText = document.getElementById("when");

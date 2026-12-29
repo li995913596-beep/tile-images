@@ -1,25 +1,22 @@
 /**
  * 在途扩展：整票/整柜批量改状态 + 多人预定提示
  */
-import { db } from "./firebase.js?v=rel28";
+import { db } from "./firebase.js?v=safe29";
 import {
   doc, serverTimestamp, collection, getDocs, query, limit, writeBatch
-} from "./d1_store.js?v=rel28";
-import { renderAdminList as _renderAdminList } from "./transit_render.js?v=rel28";
+} from "./d1_store.js?v=safe29";
+import { renderAdminList as _renderAdminList } from "./transit_render.js?v=safe29";
 
 async function updateByIds(ids, fields){
   if(!ids.length) return;
-  for(var i = 0; i < ids.length; i += 400){
-    var batch = writeBatch(db);
-    ids.slice(i, i + 400).forEach(function(id){
-      batch.update(doc(db, "in_transit", id), fields);
-    });
-    await batch.commit();
-  }
+  if(ids.length>1600)throw Error('本次超过1600行，未提交，请按柜操作');
+  const batch=writeBatch(db);
+  ids.forEach(id=>batch.update(doc(db,'in_transit',id),fields));
+  await batch.commit();
 }
 
 async function collectIdsByBL(blNo){
-  var snap = await getDocs(query(collection(db, "in_transit"), limit(2000)));
+  var snap = await getDocs(collection(db, "in_transit"));
   var ids = [];
   snap.forEach(function(d){
     var data = d.data();
@@ -32,6 +29,7 @@ async function collectIdsByBL(blNo){
 window.updateTransitStatusByBL = async function(blNo, status){
   try {
     status = String(status || "").trim();
+    if(status==="已入库"&&!confirm("仅更改状态，不增加库存。确认这些货已另行入库？"))return;
     if(!status) return alert("请选择状态");
     if(!confirm("确定把提单「" + blNo + "」下全部编号状态改为「" + status + "」？\n将批量更新该票所有瓷砖。")) return;
     var ids = await collectIdsByBL(blNo);
@@ -48,9 +46,10 @@ window.updateTransitStatusByBL = async function(blNo, status){
 window.updateTransitStatusByContainer = async function(blNo, containerNo, status){
   try {
     status = String(status || "").trim();
+    if(status==="已入库"&&!confirm("仅更改状态，不增加库存。确认这些货已另行入库？"))return;
     if(!status) return alert("请选择状态");
     if(!confirm("确定把提单「" + blNo + "」柜号「" + (containerNo || "(空)") + "」下全部编号改为「" + status + "」？")) return;
-    var snap = await getDocs(query(collection(db, "in_transit"), limit(2000)));
+    var snap = await getDocs(collection(db, "in_transit"));
     var ids = [];
     snap.forEach(function(d){
       var data = d.data();
@@ -86,7 +85,7 @@ function injectBulkStatusUI(){
       '<select class="status-batch" style="padding:4px 6px;border:1px solid #d1d5db;border-radius:6px;font-size:12px;color:#1f2937;background:#fff;">' +
       '<option value="">整票改状态…</option>' +
       '<option value="已到港">→ 已到港</option>' +
-      '<option value="已入库">→ 已入库</option>' +
+      '<option value="已入库">→ 已入库（只标记，不加库存）</option>' +
       '<option value="取消">→ 取消</option>' +
       '<option value="在途">→ 在途</option>' +
       '</select>' +
@@ -123,7 +122,7 @@ function injectBulkStatusUI(){
       ' <select class="c-status-batch" style="padding:2px 4px;font-size:11px;border:1px solid #d1d5db;border-radius:4px;color:#1f2937;background:#fff;max-width:90px;">' +
       '<option value="">整柜…</option>' +
       '<option value="已到港">已到港</option>' +
-      '<option value="已入库">已入库</option>' +
+      '<option value="已入库">已入库（只标记，不加库存）</option>' +
       '<option value="取消">取消</option>' +
       '<option value="在途">在途</option>' +
       '</select>' +

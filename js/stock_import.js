@@ -1,6 +1,6 @@
-import {at,val,read,guard,submit,review} from './stock_store.js?v=rel28';
-import {check} from './stock_engine.js?v=rel28';
-import {workbookRows,importLine} from './stock_excel.js?v=rel28';
+import {at,val,read,guard,submit,review} from './stock_store.js?v=safe29';
+import {check} from './stock_engine.js?v=safe29';
+import {workbookRows,importLine} from './stock_excel.js?v=safe29';
 
 window.handleImport=()=>guard(async()=>{
   const input=at('excelFile'), file=input.files[0], mode=val('importMode');

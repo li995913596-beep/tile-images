@@ -1,9 +1,9 @@
-import {db} from './firebase.js?v=rel28';
-import {collection,doc,getDocsFromServer,query,where,runTransaction,serverTimestamp} from './d1_store.js?v=rel28';
-import {val,guard,read,submit,review} from './stock_store.js?v=rel28';
-import {check,wh,fingerprint} from './stock_engine.js?v=rel28';
-import {receipt,containerKey as normCn} from './stock_receipts.js?v=rel28';
-import {transitRows} from './stock_transit_store.js?v=rel28';
+import {db} from './firebase.js?v=safe29';
+import {collection,doc,getDocsFromServer,query,where,runTransaction,serverTimestamp} from './d1_store.js?v=safe29';
+import {val,guard,read,submit,review} from './stock_store.js?v=safe29';
+import {check,wh,fingerprint} from './stock_engine.js?v=safe29';
+import {receipt,containerKey as normCn} from './stock_receipts.js?v=safe29';
+import {transitRows} from './stock_transit_store.js?v=safe29';
 function $(id){ return document.getElementById(id); }
 
 function normalizeSpec(s){
@@ -119,7 +119,7 @@ window.loadInboundPreview=async function(){
     check(rows.length,'本柜没有待入库明细');
     selected=cn; inboundCache=rows; prior=history;
     const counts=new Map();
-    const identity=d=>[d.code,d.color||'',Number(d.qty)].join('|');
+    const identity=d=>[d.blNo||'',d.code,d.color||''].join('|');
     rows.forEach(({item})=>counts.set(identity(item),(counts.get(identity(item))||0)+1));
     var html = '<div style="overflow-x:auto;"><table style="width:100%;border-collapse:collapse;font-size:13px;min-width:900px;">';
     html += '<thead><tr style="background:#f1f5f9;text-align:left;">' +
@@ -127,7 +127,7 @@ window.loadInboundPreview=async function(){
       '<th style="padding:8px;border-bottom:1px solid #e2e8f0;">编号</th>' +
       '<th style="padding:8px;border-bottom:1px solid #e2e8f0;">色号</th>' +
       '<th style="padding:8px;border-bottom:1px solid #e2e8f0;">规格</th>' +
-      '<th style="padding:8px;border-bottom:1px solid #e2e8f0;">数量</th>' +
+      '<th style="padding:8px;border-bottom:1px solid #e2e8f0;">本次实收（含破损）</th>' +
       '<th style="padding:8px;border-bottom:1px solid #e2e8f0;">损坏箱</th>' +
       '<th style="padding:8px;border-bottom:1px solid #e2e8f0;">损坏片</th>' +
       '<th style="padding:8px;border-bottom:1px solid #e2e8f0;">片/箱</th>' +
@@ -139,9 +139,9 @@ window.loadInboundPreview=async function(){
       var ppb = it.pieces != null && it.pieces !== "" ? it.pieces : "";
       var wt = it.weight != null && it.weight !== "" ? it.weight : "";
       html += '<tr style="border-bottom:1px solid #f1f5f9;">' +
-      '<td><small>'+esc(row.id.slice(-8))+'</small><select id="ib_action_'+idx+'">'+
-      ((counts.get(identity(it))>1 || prior.some(l=>l.code===it.code) || Number(it.qty)<=0)?'<option value="">疑似重复，请核对</option>':'')+
-      '<option value="add">实收入库</option><option value="skip">暂不处理</option></select></td>'+
+      '<td><small>'+esc(row.id.slice(-8))+(it.receiptSeq?' · 续收剩余 '+esc(it.qty)+' 箱':'')+'</small><select id="ib_action_'+idx+'">'+
+      ((counts.get(identity(it))>1 || prior.some(l=>l.code===it.code && !(it.receiptSeq && l.transitId===row.id)) || Number(it.qty)<=0)?'<option value="">疑似重复，请核对</option>':'')+
+      '<option value="add">实收入库（少收保留余量）</option><option value="skip">暂不处理</option></select></td>'+
         '<td style="padding:6px;"><input id="ib_code_' + idx + '" value="' + esc(it.code||"") + '" style="width:100px;padding:5px;border:1px solid #d1d5db;border-radius:6px;"></td>' +
         '<td style="padding:6px;"><input id="ib_color_' + idx + '" value="' + esc(it.color||"") + '" style="width:80px;padding:5px;border:1px solid #d1d5db;border-radius:6px;"></td>' +
         '<td style="padding:6px;"><input id="ib_spec_' + idx + '" value="' + esc(normalizeSpec(it.spec||"")) + '" style="width:90px;padding:5px;border:1px solid #d1d5db;border-radius:6px;"></td>' +
@@ -154,7 +154,7 @@ window.loadInboundPreview=async function(){
         '</tr>';
     });
     html += '</tbody></table></div>';
-    html+='<p>本柜待处理 '+rows.length+' 行，已有入库日志 '+prior.length+' 条。相同数量的打托行分别保留，请逐行核对。仅标记按钮会处理整柜。</p>';
+    html+='<p>本柜待处理 '+rows.length+' 行，已有入库日志 '+prior.length+' 条。输入本次实收箱数（含破损），不足部分保留在途，破损单独填写。仅标记不增加库存。</p>';
     html += '<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;">' +
       '<button type="button" id="btnInboundMarkOnly" style="padding:7px 12px;border:1px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;cursor:pointer;font-size:13px;">这些已入过库，只标记已入库（不增加库存）</button>' +
       '</div>';
@@ -181,7 +181,7 @@ window.confirmInboundContainer=()=>guard(async()=>{
     const action=field('action');
     check(action,'第 '+(i+1)+' 行疑似重复，请核对处理方式');
     if(action==='skip'){skipped++;continue;}
-    check(!prior.some(l=>l.transitId===row.id),'此明细已有入库日志，禁止重复入库');
+    check(!prior.some(l=>l.transitId===row.id && (l.receiptSeq||0)>=(row.item.receiptSeq||0)),'此明细已有入库日志，禁止重复入库');
     const data={code:field('code'),color:field('color'),spec:field('spec'),qty:field('qty'),
       ppb:field('ppb'),weight:field('wt'),pack:field('pack'),dmgBox:field('dmgbox'),dmgPc:field('dmgpc')};
     const line=receipt(row,data,warehouse,null);
@@ -199,6 +199,7 @@ window.markContainerInboundOnly=()=>guard(async()=>{
   const cn=val('inbound_container'),rows=inboundCache;
   check(cn && selected===cn && rows.length,'请先加载整柜明细');
   check(rows.length<=500,'明细过多，未处理');
+  check(!rows.some(r=>r.item.receiptSeq),'本柜有部分收货明细，请核对后续收');
   if(!await review('仅标记整柜 '+cn+'，不增加库存',rows.map(({item})=>[item.code,item.color,item.qty].join(' · ')).join('\n'),'标记全部 '+rows.length+' 行已入库')) return;
   await runTransaction(db,async tx=>{
     const refs=rows.map(r=>doc(db,'in_transit',r.id));

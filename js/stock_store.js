@@ -1,8 +1,8 @@
-import {db,auth} from './firebase.js?v=rel28';
-import {collection,doc,getDocFromServer,runTransaction,serverTimestamp} from './d1_store.js?v=rel28';
-import {returnPatch} from './stock_v2.js?v=rel28';
-import {check} from './stock_engine.js?v=rel28';
-import {prepare,writeBatchState} from './stock_batch.js?v=rel28';
+import {db,auth} from './firebase.js?v=safe29';
+import {collection,doc,getDocFromServer,runTransaction,serverTimestamp} from './d1_store.js?v=safe29';
+import {returnPatch} from './stock_v2.js?v=safe29';
+import {check} from './stock_engine.js?v=safe29';
+import {prepare,writeBatchState} from './stock_batch.js?v=safe29';
 
 export const newToken = () => doc(collection(db,'logs')).id;
 export const read = async (id,table='inventory') => (await getDocFromServer(doc(db,table,id))).data() ?? null;
@@ -24,6 +24,9 @@ export async function guard(fn) {
   try { return await fn(); }
   catch(e) {
     const quota=e.code==='resource-exhausted'||/quota exceeded/i.test(e.message);
+    if(e.busy)return alert(e.message);
+    if(e.refused)return alert('服务器拒绝了本次请求，未提交。\n'+e.message);
+    if(e.validation)return alert('校验未通过，未提交。\n'+e.message);
     if(e.message==='已取消，本次未扣货')return alert(e.message);
     alert(quota ? '数据库 额度不足，无法确认操作结果。请勿重复提交。额度恢复后请先核对库存和日志。' :
       '未确认完成，请先核对库存与日志，勿重复操作。\n'+e.message);

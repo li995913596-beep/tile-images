@@ -1,7 +1,9 @@
 // stock is FREE boxes. Reservations are separate. Quantities use four decimal places.
 export const round = n => Math.round(n * 10000) / 10000;
+const normalizedSpec=v=>String(v??'').trim().replace(/[＊×✕✖*X]/g,'x').replace(/\s+/g,'');
+export const sameSpec=(a,b)=>normalizedSpec(a)===normalizedSpec(b);
 export function check(ok, message) {
-  if (!ok) throw new Error(message);
+  if (!ok) throw Object.assign(new Error(message),{validation:true});
 }
 export function quantity(value, allowZero = false) {
   const n = Number(value);
@@ -122,7 +124,7 @@ export function shift(source, destination, target, qty) {
   check(balances(source).free>=n,'只能调拨可售库存，不能动用留货');
   const to = destination || {...source,warehouse,stock:0,reservedList:[]};
   check(!to.hidden && to.code===source.code && (to.color||'')===(source.color||'') &&
-    wh(to.warehouse)===warehouse && (!to.spec || !source.spec || to.spec===source.spec) &&
+    wh(to.warehouse)===warehouse && (!to.spec || !source.spec || sameSpec(to.spec,source.spec)) &&
     (!to.piecesPerBox || !source.piecesPerBox || +to.piecesPerBox===+source.piecesPerBox),
     '目标库存规格、片数或标识不符');
   return [{...source,stock:round(source.stock-n)},{...to,stock:round(balances(to).free+n)}];

@@ -1,4 +1,4 @@
-import {check,quantity,balances,wh,key,round} from './stock_engine.js?v=rel28';
+import {sameSpec,check,quantity,balances,wh,key,round} from './stock_engine.js?v=safe29';
 
 export function workbookRows(wb,utils,mode) {
   check(['add','count'].includes(mode),'请选择导入方式');
@@ -22,14 +22,14 @@ export function workbookRows(wb,utils,mode) {
       } catch(e) {throw new Error(pos+'：'+e.message);}
     }
   }
-  check(result.size && result.size<=230,'未找到库存行或超过 230 条，请按仓分批导入');
+  check(result.size && result.size<=500,'未找到库存行或超过 500 条，请按仓分批导入');
   return [...result.values()];
 }
 export function importLine(row,old,mode) {
   const {id,data,qty,pos}=row;
   const previous=balances(old).free;
   const stock=mode==='count'?qty:round(previous+qty);
-  check(!old?.spec || !data.spec || old.spec===data.spec,pos+' 规格不同');
+  check(!old?.spec || !data.spec || sameSpec(old.spec,data.spec),pos+' 规格不同');
   check(!old?.piecesPerBox || !data.piecesPerBox || +old.piecesPerBox===data.piecesPerBox,pos+' 每箱片数不同');
   return {id,expected:old,type:mode==='count'?'盘点':'入库',qty,source:'Excel '+pos,delta:round(stock-previous),
     apply:()=>({next:{...(old||{...data,reservedList:[]}),stock}})};

@@ -1,11 +1,12 @@
+import {submit} from './stock_store.js?v=safe29';
 /**
  * 文件页：搜索 → 在结果上上传/替换图片（显示现有图片预览）
  * 入库页：删除错误库存
  */
-import { auth, db } from "./firebase.js?v=rel28";
+import { auth, db } from "./firebase.js?v=safe29";
 import {
-  collection, doc, getDocs, getDoc, deleteDoc, query, where, limit
-} from "./d1_store.js?v=rel28";
+  collection, doc, getDocs, getDoc, query, where, limit
+} from "./d1_store.js?v=safe29";
 
 const GH_OWNER = "li995913596-beep";
 const GH_REPO = "tile-images";
@@ -270,11 +271,11 @@ window.deleteInventoryItem = async function(id){
       "\n色号：" + (data.color || "-") +
       "\n仓库：" + (data.warehouse || "-") +
       "\n数量：" + stock;
-    if(reserved > 0) tip += "\n\n注意：还有留货 " + reserved + "，删除后留货也会消失！";
+    if(list.length || reserved>0) return alert("仍有留货，禁止删除。请先核对留货明细。");
     tip += "\n\n此操作不可恢复。";
     if(!confirm(tip)) return;
 
-    await deleteDoc(ref);
+    if(!await submit([{id,expected:data,type:'删除库存',source:'管理员确认删除',qty:stock,delta:-stock,apply:()=>({next:null})}],{title:'再次确认删除整条库存，数量将清零'}))return;
     alert("已删除：" + code);
     if($("in_search") && $("in_search").value.trim() && typeof window.searchIn === "function"){
       window.searchIn();

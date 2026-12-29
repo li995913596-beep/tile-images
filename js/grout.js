@@ -2,11 +2,11 @@
  * 美缝剂库存：前台只读查看；后台可增改出入库
  * 字段：产品名称、颜色、数量、仓库
  */
-import { db } from "./firebase.js?v=rel28";
+import { db } from "./firebase.js?v=safe29";
 import {
-  collection, doc, getDocs, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
+  collection, doc, getDocs, getDoc, writeBatch,
   serverTimestamp, query, limit
-} from "./d1_store.js?v=rel28";
+} from "./d1_store.js?v=safe29";
 
 function $(id){ return document.getElementById(id); }
 
@@ -34,9 +34,8 @@ function askOperator(actionLabel){
   return name;
 }
 
-async function writeGroutLog(type, name, color, warehouse, qty, operator, note){
-  try {
-    await addDoc(collection(db, "logs"), {
+async function writeGroutLog(batch,type, name, color, warehouse, qty, operator, note){
+  batch.set(doc(collection(db, "logs")), {
       timestamp: serverTimestamp(),
       type: type,
       code: name || "美缝剂",
@@ -49,7 +48,8 @@ async function writeGroutLog(type, name, color, warehouse, qty, operator, note){
       operator: operator || "",
       note: note || ""
     });
-  } catch(e){ console.warn("美缝剂日志写入失败", e); }
+  await batch.commit();
+
 }
 
 async function loadAllGrout(){
@@ -169,8 +169,8 @@ window.groutAdjust = async function(id, dir){
     var cur = Number(data.qty || 0);
     var next = dir === "in" ? cur + n : cur - n;
     if(next < 0) return alert("库存不足，当前仅 " + cur);
-    await updateDoc(ref, { qty: next, lastUpdate: serverTimestamp() });
-    await writeGroutLog(
+    const batch=writeBatch(db); batch.update(ref, { qty: next, lastUpdate: serverTimestamp() });
+    await writeGroutLog(batch,
       dir === "in" ? "美缝剂入库" : "美缝剂出库",
       data.name, data.color, data.warehouse, n, operator, ""
     );
@@ -191,8 +191,8 @@ window.groutDelete = async function(id){
     var ref = doc(db, "grout", id);
     var snap = await getDoc(ref);
     var data = snap.exists() ? (snap.data() || {}) : {};
-    await deleteDoc(ref);
-    await writeGroutLog("美缝剂删除", data.name || "", data.color || "", data.warehouse || "", data.qty || 0, operator, "删除记录");
+    const batch=writeBatch(db); batch.delete(ref);
+    await writeGroutLog(batch,"美缝剂删除", data.name || "", data.color || "", data.warehouse || "", data.qty || 0, operator, "删除记录");
     alert("已删除");
     window.reloadGrout();
   } catch(e){
@@ -223,18 +223,18 @@ window.groutAdd = async function(){
     if(snap.exists()){
       var cur = Number((snap.data() || {}).qty || 0);
       var next = cur + (qty || 0);
-      await updateDoc(ref, {
+      const batch=writeBatch(db); batch.update(ref, {
         name: name, color: color, warehouse: warehouse,
         qty: next, lastUpdate: serverTimestamp()
       });
-      if(qty > 0) await writeGroutLog("美缝剂入库", name, color, warehouse, qty, operator, "新增合并");
+      await writeGroutLog(batch,"美缝剂入库", name, color, warehouse, qty, operator, "新增合并");
       alert("该颜色已存在，已合并数量，当前 " + next + "\n操作人：" + operator);
     } else {
-      await setDoc(ref, {
+      const batch=writeBatch(db); batch.set(ref, {
         name: name, color: color, warehouse: warehouse,
         qty: qty || 0, lastUpdate: serverTimestamp()
       });
-      if(qty > 0) await writeGroutLog("美缝剂入库", name, color, warehouse, qty, operator, "新建");
+      await writeGroutLog(batch,"美缝剂入库", name, color, warehouse, qty, operator, "新建");
       alert("已新增\n操作人：" + operator);
     }
     if(colorEl) colorEl.value = "";

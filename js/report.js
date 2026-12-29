@@ -1,7 +1,7 @@
-import { db } from "./firebase.js?v=rel28";
+import { db } from "./firebase.js?v=safe29";
 import {
   collection, getDocs, query, where, orderBy
-} from "./d1_store.js?v=rel28";
+} from "./d1_store.js?v=safe29";
 
 let barChart = null;
 let pieChart = null;

@@ -24,7 +24,7 @@ export async function checkPending(){
  return {req,rev:result.rev};
 }
 async function commitOnce(body){
- if(committing)throw Error('正在提交，请勿重复点击');
+ if(committing)throw Object.assign(Error('正在提交，请勿重复点击'),{busy:true});
  committing=true;
  try{
   const old=localStorage.getItem(pendingKey);
@@ -41,7 +41,7 @@ async function commitOnce(body){
    if(e.refused){localStorage.removeItem(pendingKey);throw e}
    const found=await checkPending().catch(()=>null);
    if(found?.rev)return found;
-   throw Error('请在备份与异常核对提交结果，勿重提 '+body.req);
+   throw Error('提交结果待核实，请在备份与异常核对，勿重提 '+body.req);
   }
  }finally{committing=false}
 }

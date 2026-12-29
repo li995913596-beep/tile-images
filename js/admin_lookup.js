@@ -1,7 +1,7 @@
-import {db,auth} from './firebase.js?v=rel28';
-import {collection,getDocsFromServer,query,where} from './d1_store.js?v=rel28';
-import {read} from './stock_store.js?v=rel28';
-import {inventoryLookup} from './inventory_lookup.js?v=rel28';
+import {db,auth} from './firebase.js?v=safe29';
+import {collection,getDocsFromServer,query,where} from './d1_store.js?v=safe29';
+import {read} from './stock_store.js?v=safe29';
+import {inventoryLookup} from './inventory_lookup.js?v=safe29';
 
 const docs=async(...terms)=>(await getDocsFromServer(query(collection(db,'inventory'),...terms)))
  .docs.map(r=>({id:r.id,data:r.data()}));

@@ -1,4 +1,4 @@
-import {balances,check,describe,fingerprint,key,label,round} from './stock_engine.js?v=rel28';
+import {balances,check,describe,fingerprint,key,label,round} from './stock_engine.js?v=safe29';
 
 // A batch is immutable after preview. Firestore retries must never silently re-price a plan.
 export function prepare(lines, token) {
@@ -37,7 +37,7 @@ export function prepare(lines, token) {
 export async function writeBatchState(tx, batch, undo, now) {
   const {originals,result,logs,transit,token} = batch;
   // Receipt log identity survives deletion/re-import of a manifest document.
-  const logIds=logs.map((log,i)=>log.transitId?'receipt-'+log.transitId:token+'-'+i);
+  const logIds=logs.map((log,i)=>log.transitId?(log.receiptSeq?'partial-'+log.receiptSeq+'-':'receipt-')+log.transitId:token+'-'+i);
   const receipts=logIds.filter((id,i)=>i===0 || logs[i].transitId);
   await Promise.all(receipts.map(async id=>{
     check(!(await tx.read('logs',id)),'本次操作或装箱明细已入账，请勿重复提交');
@@ -61,7 +61,7 @@ export async function writeBatchState(tx, batch, undo, now) {
     else tx.put('inventory',id,{...d,lastUpdate:now});
   }
   for (const [id,line] of transit)
-    tx.patch('in_transit',id,{...line.receipt,status:'已入库',receiptId:token,updatedAt:now});
+    tx.patch('in_transit',id,line.receipt.receiptSeq?{...line.receipt,updatedAt:now}:{...line.receipt,status:'已入库',receiptId:token,updatedAt:now});
   logs.forEach((log,i)=>tx.put('logs',logIds[i],{...log,timestamp:now}));
   if (undo) tx.patch('logs',undo.id,{undone:true,undoneAt:now,undoBatch:token});
 }

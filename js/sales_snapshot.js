@@ -1,5 +1,5 @@
-import {auth} from './firebase.js?v=rel28';
-import {publish} from './sales_publish.js?v=rel28';
+import {auth} from './firebase.js?v=safe29';
+import {publish} from './sales_publish.js?v=safe29';
 
 const btn=document.getElementById('btnSalesSnapshot');
 const state=document.getElementById('salesPublishStatus');
