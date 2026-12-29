@@ -349,6 +349,88 @@
   else start();
 })();
 
+
+// ---- Reserve customer detail on front search results (user request 2026-12-29) ----
+// Front pages already render reserveDetail when /api/inventory provides it;
+// this fills it in from the read-only upstream when the edge API strips it.
+// Skips cards/rows that already show the customer, so no duplicates once
+// the edge API returns the detail itself.
+(function(){
+  if (window.__xnReserveDetail) return; window.__xnReserveDetail = true;
+  if (!/(^|\/)(index\.html|filter\.html)?$/.test(location.pathname)) return;
+  var UPSTREAM = "https://noble-inventory-live.noble-kyson.workers.dev/read";
+  var map = null, fetching = false, fetchedAt = 0;
+  function normWh(w){ return String(w||"").trim().toLowerCase().replace(/号仓$/,""); }
+  function key(code,color,wh){ return String(code||"").trim().toLowerCase()+"|"+String(color||"").trim().toLowerCase()+"|"+normWh(wh); }
+  function loadMap(){
+    if (fetching || (map && Date.now()-fetchedAt < 60000)) return;
+    fetching = true;
+    var rows = [], after = null, pages = 0;
+    function next(){
+      fetch(UPSTREAM,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({c:"inventory",n:200,after:after})})
+      .then(function(r){ return r.json(); })
+      .then(function(d){
+        rows = rows.concat(d.rows||[]); pages++;
+        if (d.more && pages < 10 && d.rows && d.rows.length){
+          after = {k:d.rows[d.rows.length-1].k}; next(); return;
+        }
+        var m = {};
+        rows.forEach(function(row){
+          var it = row && row.d; if(!it || it.hidden) return;
+          var list = Array.isArray(it.reservedList) ? it.reservedList : [];
+          var detail = list.filter(function(r){ return r && r.customer && Number(r.qty!=null?r.qty:r.quantity) > 0; })
+            .map(function(r){ return String(r.customer).trim()+"("+Number(r.qty!=null?r.qty:r.quantity)+")"; }).join("、");
+          if (detail) m[key(it.code,it.color,it.warehouse)] = detail;
+        });
+        map = m; fetchedAt = Date.now(); fetching = false; enhance();
+      })
+      .catch(function(){ fetching = false; });
+    }
+    next();
+  }
+  function addDetail(container, detail){
+    if (!container || !detail) return;
+    if (container.querySelector(".xn-reserve-detail")) return;
+    if ((container.textContent||"").indexOf(detail.split("(")[0]) >= 0) return;
+    var div = document.createElement("div");
+    div.className = "xn-reserve-detail";
+    div.style.cssText = "margin-top:4px;font-size:12px;color:#c0392b;line-height:1.4";
+    div.textContent = "客户：" + detail;
+    container.appendChild(div);
+  }
+  function enhance(){
+    var result = document.getElementById("result");
+    if (!result || !/留货\s*[1-9]/.test(result.textContent||"")) return;
+    if (!map){ loadMap(); return; }
+    document.querySelectorAll(".card").forEach(function(card){
+      var info = card.children[1];
+      var codeEl = info && info.children[0];
+      var code = codeEl ? (codeEl.textContent||"").trim().split(/\s+/)[0] : "";
+      var specLine = (info && info.children[1]) ? info.children[1].textContent : "";
+      var colorM = specLine.match(/(?:色号|Color|สี)\s*([^|]+)/);
+      var color = colorM ? colorM[1].trim().split(/\s+/)[0] : "";
+      var whEl = card.children[2] && card.children[2].children[0];
+      var wh = whEl ? (whEl.textContent||"").trim() : "";
+      if (code) addDetail(info, map[key(code,color,wh)]);
+    });
+    document.querySelectorAll(".result-row").forEach(function(row){
+      var cells = row.children; if (cells.length < 7) return;
+      var code = (cells[1].innerText||"").split("\n")[0].trim();
+      addDetail(cells[5], map[key(code,cells[3].textContent.trim(),cells[6].textContent.trim())]);
+    });
+  }
+  var obs = new MutationObserver(function(){ enhance(); });
+  function start(){
+    var target = document.getElementById("result") || document.body;
+    obs.observe(target,{childList:true,subtree:true});
+    enhance();
+  }
+  setInterval(enhance,1500);
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded",start);
+  else start();
+})();
+
 // ---- Hide overdue-reservation banner (user request 2026-12-27) ----
 // Independent of CNY decoration. Restore: set HIDE_OVERDUE_BANNER=false
 // and redeploy. Only hides #reserveBanner display; reservation data and
